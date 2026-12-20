@@ -1,5 +1,7 @@
 // Atlas Fajar: codex kartu rute, pesawat, landmark, dan kartu sistem
 // (termal, terrain warning, medali, duel) — data untuk layar Atlas.
+// Layar Atlas menampilkan seluruhnya: 24 slip rute, 12 slip pesawat
+// (cruise/stall/kargo), dan 10 chip landmark bernama per pulau.
 import { ROUTES, AIRCRAFT, ISLANDS, GOALS, CHAPTERS, islandById } from './routes.js';
 
 export function routeCards() {
@@ -37,7 +39,7 @@ export function systemCards() {
   return [
     { title: 'TERMAL FAJAR', line1: 'Kolom spiral naik 2.6–4.2 m/s', line2: 'Terbang menembus = lift gratis', line3: 'Hemat fuel di rute Thermal Climb' },
     { title: 'TERRAIN WARNING', line1: 'GPWS memindai bukit 24 dtk ke depan', line2: 'CAUTION <160 m · WARNING <60 m', line3: 'Naik atau belok sebelum terlambat' },
-    { title: 'MEDALI VERDICT', line1: 'EMAS ≥2600 · PERAK ≥1900', line2: 'PERUNGGU ≥1200 poin verdict', line3: 'Plus Ring Sempurna & Sentuhan Emas' },
+    { title: 'MEDALI VERDICT', line1: 'EMAS ≥2600 · PERAK ≥1900', line2: 'PERUNGGU ≥1200 poin verdict', line3: 'Crash: tanpa medali, paket rusak +400' },
     { title: 'DUEL RIVAL', line1: 'Ghost rival terbang rute sama', line2: 'Skor = ring×200 + selisih waktu×4', line3: 'Menang duel = +350 poin verdict' },
   ];
 }

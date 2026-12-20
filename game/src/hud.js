@@ -61,34 +61,39 @@ export function drawHud(ctx, state) {
     plate(ctx, 24, sy + 74, 'APPROACH · ALIGN ' + Math.round(ai.alignErr) + '° · LAT ' + Math.round(ai.latErr) + ' m · SINK ' + ai.sink.toFixed(1), '#ffe9b0', 'rgba(30,24,6,0.9)', 21);
   }
   if (plane.thermalLift > 0.3) plate(ctx, 24, sy + 74, 'TERMAL +' + plane.thermalLift.toFixed(1) + ' m/s', '#06222b', '#8cf0ff', 22);
-  // Scoreboard duel kanan.
+  // Scoreboard duel kanan: wording "RING TUNTAS" = ring yang sudah
+  // dilewati, agar tidak terbaca bertentangan dengan banner ring
+  // berjalan (mis. RING 4/7) di strip bawah.
   if (world.rival && state.rivalPos) {
     ctx.fillStyle = 'rgba(40,8,28,0.88)';
-    ctx.beginPath(); ctx.roundRect(1034, 122, 222, 104, 10); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(978, 122, 278, 104, 10); ctx.fill();
     ctx.strokeStyle = '#ff7ab0'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = '#ffd9ec'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'left';
-    ctx.fillText('DUEL RIVAL', 1048, 150);
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('KAMU  RING ' + ringIdx + '/' + world.rings.length, 1048, 182);
+    ctx.fillText('DUEL RIVAL', 994, 150);
+    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('KAMU · RING TUNTAS ' + ringIdx + '/' + world.rings.length, 994, 182);
     ctx.fillStyle = '#ffb9d9';
-    ctx.fillText('RIVAL RING ' + state.rivalPos.ring + '/' + world.rings.length, 1048, 212);
+    ctx.fillText('RIVAL · RING TUNTAS ' + state.rivalPos.ring + '/' + world.rings.length, 994, 212);
   }
   drawMinimap(ctx, state);
-  // Banner misi bawah: inset aman 28px dari tepi (cacat 2), plate penuh.
+  // Banner misi bawah: plate inset penuh 28px dari tepi frame, kedua
+  // baris teks di dalam plate dengan padding atas/bawah yang cukup —
+  // baris kedua tidak lagi terpotong tepi bawah frame.
+  const stripY = H - 108, stripH = 84;
   ctx.fillStyle = 'rgba(8,14,30,0.92)';
-  ctx.beginPath(); ctx.roundRect(28, H - 92, W - 56, 64, 12); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(28, stripY, W - 56, stripH, 12); ctx.fill();
   ctx.strokeStyle = '#ffcf3f'; ctx.lineWidth = 2.5; ctx.stroke();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 27px sans-serif';
   const route = world.route;
-  ctx.fillText('RUTE ' + String(route.n).padStart(2, '0') + ' ' + route.name.toUpperCase() + ' · ' + GOALS[route.goal].name.toUpperCase(), 48, H - 56);
+  ctx.fillText('RUTE ' + String(route.n).padStart(2, '0') + ' ' + route.name.toUpperCase() + ' · ' + GOALS[route.goal].name.toUpperCase(), 48, stripY + 36);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 23px sans-serif';
   const next = ringIdx < world.rings.length ? 'RING ' + (ringIdx + 1) + '/' + world.rings.length + ' · ' + Math.round(state.nextDist || 0) + ' m' : 'RUNWAY ' + world.to.name.replace('Pulau ', '').toUpperCase();
-  ctx.fillText(next + ' · SKOR ' + score + ' · DAMAGE ' + Math.round(plane.damage) + '%', 48, H - 26);
+  ctx.fillText(next + ' · SKOR ' + score + ' · DAMAGE ' + Math.round(plane.damage) + '%', 48, stripY + 66);
   // Proyeksi medali: skor berjalan + ring tersisa + dasar pengantaran verdict.
   const projected = score + (world.rings.length - ringIdx) * 200 + 1000;
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 24px sans-serif';
-  ctx.fillText('PROYEKSI MEDALI: ' + (projected >= 2600 ? 'EMAS' : projected >= 1900 ? 'PERAK' : projected >= 1200 ? 'PERUNGGU' : '—'), W - 48, H - 40);
+  ctx.fillText('PROYEKSI MEDALI: ' + (projected >= 2600 ? 'EMAS' : projected >= 1900 ? 'PERAK' : projected >= 1200 ? 'PERUNGGU' : '—'), W - 48, stripY + 51);
 }
 function drawMinimap(ctx, state) {
   const { plane, world, ringIdx } = state;
@@ -97,20 +102,50 @@ function drawMinimap(ctx, state) {
   ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 10); ctx.fill();
   ctx.strokeStyle = 'rgba(160,200,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText('PETA', mx + 10, my + 22);
+  ctx.fillText('PETA RUTE', mx + 10, my + 22);
   const span = 42000;
   const sx = (x) => mx + 10 + (x / span) * (mw - 20);
   const sy = (y) => my + mh - 12 - ((y + 10000) / 22000) * (mh - 40);
+  // Garis rute: pulau asal -> titik ring berurutan -> pulau tujuan,
+  // segmen tuntas hijau, segmen tersisa emas putus-putus.
+  const routePts = [{ x: world.from.x, y: world.from.y }, ...world.rings, { x: world.to.x, y: world.to.y }];
+  ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.strokeStyle = '#7dff9a';
+  ctx.beginPath();
+  routePts.slice(0, ringIdx + 1).forEach((pt, i) => { if (i === 0) ctx.moveTo(sx(pt.x), sy(pt.y)); else ctx.lineTo(sx(pt.x), sy(pt.y)); });
+  ctx.lineTo(sx(plane.x), sy(plane.y)); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,207,63,0.9)'; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(sx(plane.x), sy(plane.y));
+  routePts.slice(ringIdx + 1).forEach((pt) => ctx.lineTo(sx(pt.x), sy(pt.y)));
+  ctx.stroke(); ctx.setLineDash([]);
   for (const isl of state.islands) {
-    ctx.fillStyle = isl.id === world.to.id ? '#ffd23f' : '#5da05e';
+    ctx.fillStyle = isl.id === world.to.id ? '#ffd23f' : isl.id === world.from.id ? '#8fd0ff' : '#5da05e';
     ctx.beginPath(); ctx.arc(sx(isl.x), sy(isl.y), isl.id === world.to.id ? 6 : 4, 0, 7); ctx.fill();
   }
+  // Label pulau asal + tujuan (+ satu pulau terdekat dari pesawat) agar
+  // minimap terbaca sebagai peta rute, bukan titik-titik tanpa nama.
+  ctx.font = 'bold 13px sans-serif';
+  const labelIsl = (isl, color) => {
+    const lx = Math.min(sx(isl.x) + 8, mx + mw - 52), ly = Math.max(my + 34, Math.min(sy(isl.y) + 4, my + mh - 6));
+    ctx.fillStyle = 'rgba(8,20,36,0.75)';
+    const name = isl.name.replace('Pulau ', '');
+    ctx.fillRect(lx - 2, ly - 11, ctx.measureText(name).width + 5, 15);
+    ctx.fillStyle = color; ctx.fillText(name, lx, ly);
+  };
+  labelIsl(world.to, '#ffe28a');
+  labelIsl(world.from, '#bfe8ff');
   world.rings.forEach((r, i) => {
     ctx.fillStyle = i < ringIdx ? '#7dff9a' : i === ringIdx ? '#ffcf3f' : 'rgba(255,207,63,0.4)';
     ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), i === ringIdx ? 5 : 3.5, 0, 7); ctx.fill();
+    if (i === ringIdx) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), 8, 0, 7); ctx.stroke(); }
   });
   if (state.rivalPos) { ctx.fillStyle = '#ff7ab0'; ctx.beginPath(); ctx.arc(sx(state.rivalPos.x), sy(state.rivalPos.y), 4, 0, 7); ctx.fill(); }
-  ctx.save(); ctx.translate(sx(plane.x), sy(plane.y)); ctx.rotate(plane.heading);
+  // Penanda pesawat: segitiga putih berlingkar, jelas di atas garis rute.
+  // Sumbu y peta terbalik (sy menurun dengan y dunia), jadi sudut layar
+  // = -heading agar hidung penanda menunjuk searah rute ke tujuan.
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(sx(plane.x), sy(plane.y), 9, 0, 7); ctx.stroke();
+  ctx.save(); ctx.translate(sx(plane.x), sy(plane.y)); ctx.rotate(-plane.heading);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
@@ -160,7 +195,10 @@ export function drawTitle(ctx, state) {
     ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 14px sans-serif';
     ctx.fillText(a.cruiseKt + 'kt·' + a.cargo + 'kg', x + 172, y);
   });
-  drawPlane(ctx, 320, 640, 230, 0.3, { body: '#ff9a3c', wing: '#e56b1f', nose: '#fff3c4' }, null);
+  // Pesawat title di bawah panel peta (panel berakhir y=552), hidung
+  // menghadap kanan-atas (rotasi 0.85) dan ukuran 128 agar ujung sayap
+  // banking tetap di dalam frame: kesepuluh label pulau terbaca utuh.
+  drawPlane(ctx, 292, 664, 128, 0.85, { body: '#ff9a3c', wing: '#e56b1f', nose: '#fff3c4' }, null);
   ctx.fillStyle = 'rgba(8,14,30,0.9)'; ctx.beginPath(); ctx.roundRect(560, 580, 650, 150, 12); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px sans-serif'; ctx.textAlign = 'left';
   const lines = ['Enter: terbang · W/S throttle · panah/mouse: steer', 'Shift boost · F flaps · C kamera · P pause · A Atlas', '1/2/3 mode · Tab pesawat · R rute berikutnya', 'Terrain warning + medali EMAS/PERAK/PERUNGGU di verdict'];
@@ -172,33 +210,54 @@ function card(ctx, x, y, w, c, accent, h = 80) {
   ctx.strokeStyle = accent || 'rgba(255,207,63,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
   const compact = h <= 60;
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(c.title, x + 10, y + (compact ? 20 : 22));
+  ctx.fillText(c.title, x + 10, y + (compact ? 19 : 22));
   ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 13.5px sans-serif';
-  ctx.fillText(c.line1, x + 10, y + (compact ? 37 : 42));
+  ctx.fillText(c.line1, x + 10, y + (compact ? 34 : 42));
   ctx.fillStyle = '#a9c6e2';
-  ctx.fillText(c.line2, x + 10, y + (compact ? 53 : 59));
-  if (c.line3) { ctx.fillStyle = '#8fd0ff'; ctx.fillText(c.line3, x + 10, y + 75); }
+  ctx.fillText(c.line2, x + 10, y + (compact ? 48 : 59));
+  if (c.line3 && !compact) { ctx.fillStyle = '#8fd0ff'; ctx.fillText(c.line3, x + 10, y + 75); }
+}
+// Slip kompak dua baris: nama + satu baris data (pesawat/landmark).
+function slip(ctx, x, y, w, title, line, accent) {
+  ctx.fillStyle = 'rgba(10,18,36,0.92)'; ctx.beginPath(); ctx.roundRect(x, y, w, 34, 7); ctx.fill();
+  ctx.strokeStyle = accent || 'rgba(160,200,255,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 14.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(title, x + 9, y + 15);
+  ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 12.5px sans-serif';
+  ctx.fillText(line, x + 9, y + 29);
 }
 export function drawAtlas(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#2c3a5e'); g.addColorStop(1, '#7a4460');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 46px sans-serif';
-  ctx.fillText('ATLAS FAJAR', W / 2, 56);
+  ctx.fillText('ATLAS FAJAR', W / 2, 52);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
-  ctx.fillText('12 goal penuh + 12 varian parameter · 12 pesawat · 10 landmark · 4 kartu sistem', W / 2, 86);
+  ctx.fillText('12 goal penuh + 12 varian parameter · 12 pesawat · 10 landmark · 4 kartu sistem', W / 2, 82);
   const systems = systemCards();
-  systems.forEach((c, i) => card(ctx, 24 + i * 312, 100, 300, c, '#8cf0ff'));
+  systems.forEach((c, i) => card(ctx, 24 + i * 312, 94, 300, c, '#8cf0ff', 80));
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('RUTE (24)', 24, 204);
+  ctx.fillText('RUTE (24)', 24, 192);
   routeCards().forEach((c, i) => {
     const col = i % 4, row = Math.floor(i / 4);
-    card(ctx, 24 + col * 312, 216 + row * 62, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 58);
+    card(ctx, 24 + col * 312, 200 + row * 58, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 54);
   });
-  const y0 = 216 + 6 * 62 + 16;
+  // 12 slip pesawat kompak (nama + cruise/stall/kargo): heading
+  // "PESAWAT (12)" kini benar-benar menampilkan dua belas pesawat.
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('PESAWAT (12) · LANDMARK (10)', 24, y0 + 4);
-  aircraftCards().slice(0, 4).forEach((c, i) => card(ctx, 24 + i * 312, y0 + 14, 300, { title: c.title, line1: c.line1, line2: c.line2 }, 'rgba(160,200,255,0.6)'));
+  ctx.fillText('PESAWAT (12)', 24, 562);
+  aircraftCards().forEach((c, i) => {
+    const col = i % 4, row = Math.floor(i / 4);
+    slip(ctx, 24 + col * 312, 570 + row * 38, 300, c.title, c.line1.replace('Cruise ', '').replace(' · max ', '/') + ' · ' + c.line2.replace('Stall ', 'stall '), 'rgba(160,200,255,0.6)');
+  });
+  // 10 chip landmark bernama (nama landmark + pulau), mengisi ruang
+  // bawah frame yang sebelumnya kosong.
+  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
+  ctx.fillText('LANDMARK (10)', 24, 702);
+  landmarkCards().forEach((c, i) => {
+    const col = i % 5, row = Math.floor(i / 5);
+    slip(ctx, 24 + col * 250, 710 + row * 38, 238, c.title, c.line1.replace('Pulau ', '') + ' · ' + c.line2.replace('Bukit ', 'bukit ').replace(' · runway ', ' · rwy '), 'rgba(255,207,63,0.55)');
+  });
 }
 // ---------- Verdict ----------
 function verdictPanel(ctx, x, y, w, title, verdict, accent) {
@@ -207,13 +266,21 @@ function verdictPanel(ctx, x, y, w, title, verdict, accent) {
   ctx.textAlign = 'center';
   ctx.fillStyle = accent; ctx.font = 'bold 34px sans-serif';
   ctx.fillText(title, x + w / 2, y + 48);
-  // Medali besar.
+  // Medali besar — atau, untuk crash, lingkaran abu bertanda ✕:
+  // pesawat jatuh tidak menerima medali apa pun.
   const medal = verdict.medal;
-  ctx.fillStyle = medal.name === 'EMAS' ? '#ffd23f' : medal.name === 'PERAK' ? '#dfe6ee' : medal.name === 'PERUNGGU' ? '#e09a5a' : '#5a6a7a';
+  const noMedal = medal.name === '—';
+  ctx.fillStyle = medal.name === 'EMAS' ? '#ffd23f' : medal.name === 'PERAK' ? '#dfe6ee' : medal.name === 'PERUNGGU' ? '#e09a5a' : '#3c4654';
   ctx.beginPath(); ctx.arc(x + w / 2, y + 104, 34, 0, 7); ctx.fill();
-  ctx.fillStyle = '#1a1206'; ctx.font = 'bold 19px sans-serif';
-  ctx.fillText(medal.name === '—' ? '·' : medal.name.slice(0, 2), x + w / 2, y + 111);
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px sans-serif';
+  if (noMedal) {
+    ctx.strokeStyle = '#ff8a7a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + w / 2 - 13, y + 91); ctx.lineTo(x + w / 2 + 13, y + 117); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w / 2 + 13, y + 91); ctx.lineTo(x + w / 2 - 13, y + 117); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#1a1206'; ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(medal.name.slice(0, 2), x + w / 2, y + 111);
+  }
+  ctx.fillStyle = noMedal ? '#ff8a7a' : '#ffffff'; ctx.font = 'bold 22px sans-serif';
   ctx.fillText(medal.label, x + w / 2, y + 162);
   ctx.font = 'bold 44px sans-serif'; ctx.fillStyle = '#ffe28a';
   ctx.fillText('SKOR ' + verdict.total, x + w / 2, y + 208);

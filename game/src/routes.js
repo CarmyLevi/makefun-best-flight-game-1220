@@ -228,6 +228,8 @@ export function simulateRoute(route, aircraft, seed, opts = {}) {
 }
 
 // Verdict: breakdown menjumlah persis + medali dari ambang skor.
+// medalForScore hanya untuk pendaratan yang selamat; crash ditangani
+// di buildVerdict (tanpa medali + pengantaran dasar paket rusak 400).
 export function medalForScore(score) {
   if (score >= 2600) return { name: 'EMAS', label: 'Medali Emas Fajar' };
   if (score >= 1900) return { name: 'PERAK', label: 'Medali Perak Fajar' };
@@ -238,7 +240,10 @@ export function buildVerdict(r) {
   const p = r.plane, route = r.route;
   const grade = p.landing ? p.landing.grade : 'crash';
   const rows = [];
-  rows.push({ label: 'Pengantaran dasar', value: 1000 });
+  // Crash: paket rusak, pengantaran dasar turun dari 1000 ke 400 —
+  // panel jatuh tidak lagi terbaca hampir sepadan dengan panel mulus.
+  if (grade === 'crash') rows.push({ label: 'Pengantaran dasar (paket rusak)', value: 400 });
+  else rows.push({ label: 'Pengantaran dasar', value: 1000 });
   rows.push({ label: 'Ring ' + r.ringsDone + '/' + r.ringsTotal + ' × 200', value: r.ringsDone * 200 });
   let goalBonus = 0, goalLabel = 'Bonus goal';
   if (route.goal === 'cargo') { goalBonus = p.damage < 50 ? 300 : 80; goalLabel = 'Kargo utuh ' + route.cargoKg + ' kg'; }
@@ -263,9 +268,11 @@ export function buildVerdict(r) {
   const dmgPenalty = -Math.round(p.damage) * 5;
   rows.push({ label: 'Penalti kerusakan ' + Math.round(p.damage) + '%', value: dmgPenalty });
   const total = rows.reduce((s, x) => s + x.value, 0);
-  // Crash tidak bisa meraih medali di atas PERUNGGU: panel tetap koheren.
+  // Crash = tanpa medali, berapa pun totalnya: medali hanya untuk
+  // pesawat yang benar-benar mendarat (mulus/keras). Bintang khusus
+  // seperti Ring Sempurna tetap boleh tampil karena ring memang tuntas.
   const medal = grade === 'crash'
-    ? (total >= 1200 ? { name: 'PERUNGGU', label: 'Medali Perunggu Fajar' } : { name: '—', label: 'Tanpa medali' })
+    ? { name: '—', label: 'Tanpa medali — pesawat jatuh' }
     : medalForScore(total);
   const special = [];
   if (r.ringsDone === r.ringsTotal && r.ringsTotal > 0) special.push('Ring Sempurna');
