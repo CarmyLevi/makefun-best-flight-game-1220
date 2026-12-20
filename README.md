@@ -17,7 +17,8 @@ sebelum kamu menabraknya. Setiap rute mengikuti ring emas berurutan menuju
 runway tujuan; HUD menampilkan altitude, speed, heading, fuel, countdown,
 skor, peringatan terrain, dan minimap. Touchdown dinilai dari sink rate,
 alignment, offset lateral, dan crosswind — mulus, keras, atau crash —
-lalu verdict menjumlahkan breakdown-nya persis dan menganugerahkan medali.
+lalu verdict menjumlahkan breakdown-nya persis dan menganugerahkan medali
+untuk pendaratan yang selamat — pesawat yang jatuh pulang tanpa medali.
 
 ## Yang ada di dalam game
 
@@ -30,7 +31,9 @@ lalu verdict menjumlahkan breakdown-nya persis dan menganugerahkan medali.
   CAUTION di bawah 160 m clearance, WARNING di bawah 60 m.
 - **12 pola goal penuh + 12 varian**: dilabeli jujur di Atlas Fajar.
 - **Medali verdict**: EMAS ≥2600, PERAK ≥1900, PERUNGGU ≥1200, plus
-  medali khusus Ring Sempurna, Sentuhan Emas, Terrain Aman.
+  medali khusus Ring Sempurna, Sentuhan Emas, Terrain Aman. Crash tidak
+  menerima medali ("Tanpa medali — pesawat jatuh") dan pengantaran
+  dasarnya turun jadi +400 karena paket rusak.
 - **Mode**: Campaign 24 rute (3 bab), Daily Route (seed tanggal),
   Endless Sky (leg berurutan, angin naik).
 - **Kamera**: chase-view banking + cockpit gauge dengan lampu
