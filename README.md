@@ -36,17 +36,23 @@ untuk pendaratan yang selamat — pesawat yang jatuh pulang tanpa medali.
   dasarnya turun jadi +400 karena paket rusak.
 - **Mode**: Campaign 24 rute (3 bab), Daily Route (seed tanggal),
   Endless Sky (leg berurutan, angin naik).
-- **Kamera**: chase-view banking besar dari belakang-atas (pesawat
-  menghadap ring, garis panduan putus-putus) + cockpit windshield
-  dengan dial altimeter/airspeed/heading/fuel berjarum, readout
-  digital, lampu STALL/FLAPS/BOOST/GEAR, runway trapesium + PAPI.
+- **Kamera**: chase-view perspektif belakang-atas (sayap sisi bank
+  ter-foreshorten, bayangan pesawat di air sebagai bukti ketinggian,
+  hidung segaris ring + garis panduan berpanah) + cockpit windshield
+  dial besar altimeter/airspeed/heading/fuel, readout digital,
+  lampu STALL/FLAPS/BOOST/GEAR, runway trapesium + PAPI.
+- **Suar emas tujuan**: pulau tujuan menyalakan beacon emas berhalo
+  dengan berkas sapuan — penanda visual pulau runway dari kejauhan,
+  terbaca di downscale.
 - **Cargo drop**: Space melepas paket parasut 60 kg — fisika parasut
   (deploy, turun terminal, drift crosswind) menuju zona drop pulau
   tujuan; bullseye +300, zona +180, dekat +60. Melepas paket
   mengurangi cargoKg sehingga stall speed turun.
 - **Approach grade**: deviasi glidepath (sink + lateral + alignment)
-  + crosswind menghasilkan grade A/B/C di verdict ("APPROACH A · XW
-  n kt"), masuk breakdown skor secara jujur (A +400, B +250, C +100).
+  + crosswind menghasilkan grade A/B/C — chip besar di HUD
+  ("APPROACH C · GLIDE OK · XW 6 kt" di tengah rute, A di final
+  approach cockpit/verdict), masuk breakdown skor secara jujur
+  (A +400, B +250, C +100).
 
 ## Kontrol
 
@@ -59,10 +65,10 @@ untuk pendaratan yang selamat — pesawat yang jatuh pulang tanpa medali.
 
 | File | Isi |
 |---|---|
-| `screenshots/1-cover.jpg` | Chase-view perspektif: pesawat besar belakang-atas, ring torus + garis panduan, kargo parasut ke zona drop, runway trapesium + PAPI, TERRAIN WARNING, countdown |
-| `screenshots/2-cockpit.jpg` | Cockpit windshield: dial lit + digital, runway trapesium + PAPI lurus di depan, ring terlihat, HUD alt/speed/heading |
-| `screenshots/3-atlas.jpg` | Atlas Fajar: kartu sistem termal/terrain/medali/duel, 24 rute, pesawat, landmark |
-| `screenshots/4-verdict.jpg` | Verdict mulus vs crash berdampingan, medali, breakdown menjumlah, replay log |
+| `screenshots/1-cover.jpg` | Chase-view perspektif + bayangan di air: pesawat segaris ring, pulau Fajar utuh dengan suar emas + runway trapesium + PAPI, kargo parasut ke zona drop, TERRAIN WARNING, chip APPROACH grade asli |
+| `screenshots/2-cockpit.jpg` | Cockpit final approach: runway trapesium besar + PAPI di atas panel, dial + digital besar, plate APPROACH A · GLIDE OK, ring terakhir |
+| `screenshots/3-atlas.jpg` | Atlas Fajar: kartu sistem besar berangka kunci (termal/terrain/medali+approach/cargo+duel), 24 rute, 12 pesawat, 10 landmark |
+| `screenshots/4-verdict.jpg` | Verdict mulus vs crash: SKOR + medali besar, baris APPROACH A tersorot, breakdown menjumlah persis, replay log |
 
 ## Menjalankan
 
