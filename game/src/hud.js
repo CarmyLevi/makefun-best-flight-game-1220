@@ -55,17 +55,17 @@ export function drawHud(ctx, state) {
   const gust = world.wind ? gustAt(world.wind, t) / 0.514 : 0;
   plate(ctx, 24, sy + 26, 'ANGIN XW ' + Math.abs(Math.round(xw)) + ' kt · GUST +' + Math.max(0, Math.round(gust)) + ' kt', '#dff2ff', 'rgba(8,30,50,0.88)', 21);
   if (plane.thermalLift > 0.3) plate(ctx, 24, sy + 74, 'TERMAL +' + plane.thermalLift.toFixed(1) + ' m/s', '#06222b', '#8cf0ff', 22);
-  // Chip kargo + approach kiri-bawah (state asli).
-  let cy = H - 158;
+  // Chip kargo + approach grade asli kiri-bawah (state asli).
+  let cy = H - 152;
   const packets = state.cargoPackets ?? packetsAboard(plane);
   if (state.approachInfo) {
     const ai = state.approachInfo;
     const glideTxt = ai.glideOk ? 'OK' : (ai.sink > 4.6 ? 'CURAM' : 'DANGKAL');
-    plate(ctx, 24, cy, 'APPROACH GLIDE ' + glideTxt + ' · XW ' + Math.round(ai.crosswindKt) + ' kt', '#06222b', '#8cf0ff', 21);
-    cy -= 48;
+    plate(ctx, 24, cy, 'APPROACH ' + ai.grade + ' · GLIDE ' + glideTxt + ' · XW ' + Math.round(ai.crosswindKt) + ' kt', '#06222b', '#8cf0ff', 26);
+    cy -= 54;
   }
   if (packets > 0 || (state.cargos && state.cargos.length)) {
-    plate(ctx, 24, cy, 'KARGO ' + packets + ' PAKET · SPACE LEPAS', '#ffe9b0', 'rgba(43,21,3,0.92)', 21);
+    plate(ctx, 24, cy, 'KARGO ' + packets + ' PAKET · SPACE LEPAS', '#ffe9b0', 'rgba(43,21,3,0.92)', 24);
   }
   // Duel: "RING TUNTAS" = ring terlewati.
   if (world.rival && state.rivalPos) {
@@ -222,16 +222,30 @@ export function drawTitle(ctx, state) {
   lines.forEach((l, i) => ctx.fillText(l, 582, 616 + i * 30));
 }
 // ---------- Atlas Fajar ----------
+export const ATLAS_SYSTEM_H = 140, ATLAS_SYSTEM_TITLE_FONT = 25;
 function card(ctx, x, y, w, c, accent, h = 80) {
   ctx.fillStyle = 'rgba(10,18,36,0.92)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
   ctx.strokeStyle = accent || 'rgba(255,207,63,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.textAlign = 'left';
+  if (h >= 100) {
+    // Kartu sistem besar: nama + angka kunci terbaca di 256×160.
+    ctx.fillStyle = accent || '#8cf0ff'; ctx.fillRect(x, y + 10, 8, h - 20);
+    ctx.fillStyle = '#ffe28a'; ctx.font = 'bold ' + ATLAS_SYSTEM_TITLE_FONT + 'px sans-serif';
+    ctx.fillText(c.title, x + 20, y + 36);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(c.line1, x + 20, y + 68);
+    ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(c.line2, x + 20, y + 96);
+    if (c.line3) { ctx.fillStyle = '#8fd0ff'; ctx.font = 'bold 18px sans-serif'; ctx.fillText(c.line3, x + 20, y + 122); }
+    return;
+  }
   const compact = h <= 60;
-  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(c.title, x + 10, y + (compact ? 19 : 22));
-  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 13.5px sans-serif';
-  ctx.fillText(c.line1, x + 10, y + (compact ? 34 : 42));
+  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 15px sans-serif';
+  ctx.fillText(c.title, x + 10, y + (compact ? 15 : 22));
+  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText(c.line1, x + 10, y + (compact ? 27 : 42));
   ctx.fillStyle = '#a9c6e2';
-  ctx.fillText(c.line2, x + 10, y + (compact ? 48 : 59));
+  ctx.fillText(c.line2, x + 10, y + (compact ? 38 : 59));
   if (c.line3 && !compact) { ctx.fillStyle = '#8fd0ff'; ctx.fillText(c.line3, x + 10, y + 75); }
 }
 // Slip kompak dua baris: nama + satu baris data (pesawat/landmark).
@@ -247,86 +261,120 @@ export function drawAtlas(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#2c3a5e'); g.addColorStop(1, '#7a4460');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 44px sans-serif';
-  ctx.fillText('ATLAS FAJAR', W / 2, 48);
-  // Header besar (info mode/pesawat dari title pindah ke sini di v3).
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 27px sans-serif';
-  ctx.fillText('12 pesawat · 24 rute · 10 pulau', W / 2, 80);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 52px sans-serif';
+  ctx.fillText('ATLAS FAJAR', W / 2, 52);
+  // Header besar: terbaca di baris bawah sheet 256×160.
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px sans-serif';
+  ctx.fillText('12 pesawat · 24 rute · 10 pulau', W / 2, 86);
   ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#bfe8ff';
-  ctx.fillText('Mode: Campaign · Daily Route · Endless Sky — Space: lepas kargo · C: kamera cockpit · 12 goal penuh + 12 varian', W / 2, 106);
+  ctx.fillText('Mode: Campaign · Daily Route · Endless Sky — Space: lepas kargo · C: kamera cockpit · 12 goal penuh + 12 varian', W / 2, 108);
   const systems = systemCards();
-  systems.forEach((c, i) => card(ctx, 24 + i * 312, 116, 300, c, '#8cf0ff', 86));
+  systems.forEach((c, i) => card(ctx, 24 + i * 312, 116, 300, c, '#8cf0ff', ATLAS_SYSTEM_H));
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('RUTE (24)', 24, 212);
+  ctx.fillText('RUTE (24)', 24, 282);
   routeCards().forEach((c, i) => {
     const col = i % 4, row = Math.floor(i / 4);
-    card(ctx, 24 + col * 312, 220 + row * 56, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 52);
+    card(ctx, 24 + col * 312, 290 + row * 48, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 44);
   });
   // 12 slip pesawat.
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('PESAWAT (12)', 24, 578);
+  ctx.fillText('PESAWAT (12)', 24, 598);
   aircraftCards().forEach((c, i) => {
     const col = i % 4, row = Math.floor(i / 4);
-    slip(ctx, 24 + col * 312, 586 + row * 36, 300, c.title, c.line1.replace('Cruise ', '').replace(' · max ', '/') + ' · ' + c.line2.replace('Stall ', 'stall '), 'rgba(160,200,255,0.6)');
+    slip(ctx, 24 + col * 312, 606 + row * 32, 300, c.title, c.line1.replace('Cruise ', '').replace(' · max ', '/') + ' · ' + c.line2.replace('Stall ', 'stall '), 'rgba(160,200,255,0.6)');
   });
   // 10 chip landmark.
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('LANDMARK (10)', 24, 706);
+  ctx.fillText('LANDMARK (10)', 24, 721);
   landmarkCards().forEach((c, i) => {
     const col = i % 5, row = Math.floor(i / 5);
-    slip(ctx, 24 + col * 250, 714 + row * 36, 238, c.title, c.line1.replace('Pulau ', '') + ' · ' + c.line2.replace('Bukit ', 'bukit ').replace(' · runway ', ' · rwy '), 'rgba(255,207,63,0.55)');
+    slip(ctx, 24 + col * 250, 724 + row * 30, 238, c.title, c.line1.replace('Pulau ', '') + ' · ' + c.line2.replace('Bukit ', 'bukit ').replace(' · runway ', ' · rwy '), 'rgba(255,207,63,0.55)');
   });
 }
 // ---------- Verdict ----------
+// Baris tampil verdict: fuel+waktu digabung; jumlah = total persis.
+export function verdictDisplayRows(verdict) {
+  const rows = [];
+  let fuelRow = null, timeRow = null;
+  for (const row of verdict.rows) {
+    if (row.label.startsWith('Fuel sisa')) fuelRow = row;
+    else if (row.label.startsWith('Sisa waktu')) timeRow = row;
+    else rows.push({ label: row.label, value: row.value, approach: row.label.startsWith('APPROACH') });
+  }
+  if (fuelRow && timeRow) {
+    rows.push({
+      label: 'Fuel + sisa waktu', value: fuelRow.value + timeRow.value,
+      sub: 'fuel +' + fuelRow.value + ' · waktu +' + timeRow.value,
+    });
+  } else {
+    if (fuelRow) rows.push({ label: fuelRow.label, value: fuelRow.value });
+    if (timeRow) rows.push({ label: timeRow.label, value: timeRow.value });
+  }
+  // Urutan tampil: pengantaran, ring, goal, approach, fuel+waktu, penalti.
+  const rank = (r) => r.label.startsWith('Pengantaran') ? 0 : r.label.startsWith('Ring') ? 1
+    : r.approach || r.label.startsWith('Landing') ? 3 : r.label.startsWith('Fuel') ? 4
+    : r.label.startsWith('Penalti') ? 5 : 2;
+  return rows.sort((a, b) => rank(a) - rank(b));
+}
 function verdictPanel(ctx, x, y, w, title, verdict, accent) {
   ctx.fillStyle = 'rgba(8,14,30,0.94)'; ctx.beginPath(); ctx.roundRect(x, y, w, 604, 14); ctx.fill();
   ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.fillStyle = accent; ctx.font = 'bold 34px sans-serif';
-  ctx.fillText(title, x + w / 2, y + 48);
+  ctx.fillStyle = accent; ctx.font = 'bold 38px sans-serif';
+  ctx.fillText(title, x + w / 2, y + 50);
   // Medali besar — atau, untuk crash, lingkaran abu bertanda ✕:
   // pesawat jatuh tidak menerima medali apa pun.
   const medal = verdict.medal;
   const noMedal = medal.name === '—';
   ctx.fillStyle = medal.name === 'EMAS' ? '#ffd23f' : medal.name === 'PERAK' ? '#dfe6ee' : medal.name === 'PERUNGGU' ? '#e09a5a' : '#3c4654';
-  ctx.beginPath(); ctx.arc(x + w / 2, y + 104, 34, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + w / 2, y + 112, 44, 0, 7); ctx.fill();
   if (noMedal) {
-    ctx.strokeStyle = '#ff8a7a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x + w / 2 - 13, y + 91); ctx.lineTo(x + w / 2 + 13, y + 117); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x + w / 2 + 13, y + 91); ctx.lineTo(x + w / 2 - 13, y + 117); ctx.stroke();
+    ctx.strokeStyle = '#ff8a7a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + w / 2 - 17, y + 95); ctx.lineTo(x + w / 2 + 17, y + 129); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w / 2 + 17, y + 95); ctx.lineTo(x + w / 2 - 17, y + 129); ctx.stroke();
   } else {
-    ctx.fillStyle = '#1a1206'; ctx.font = 'bold 19px sans-serif';
-    ctx.fillText(medal.name.slice(0, 2), x + w / 2, y + 111);
+    ctx.fillStyle = '#1a1206'; ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(medal.name.slice(0, 2), x + w / 2, y + 121);
   }
-  ctx.fillStyle = noMedal ? '#ff8a7a' : '#ffffff'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText(medal.label, x + w / 2, y + 162);
-  ctx.font = 'bold 44px sans-serif'; ctx.fillStyle = '#ffe28a';
-  ctx.fillText('SKOR ' + verdict.total, x + w / 2, y + 208);
-  // Breakdown menjumlah.
-  ctx.textAlign = 'left'; let yy = y + 244;
-  for (const row of verdict.rows) {
-    ctx.fillStyle = '#dbe9f5'; ctx.font = 'bold 19px sans-serif';
+  ctx.fillStyle = noMedal ? '#ff8a7a' : '#ffffff'; ctx.font = 'bold 26px sans-serif';
+  ctx.fillText(medal.label, x + w / 2, y + 182);
+  ctx.font = 'bold 56px sans-serif'; ctx.fillStyle = '#ffe28a';
+  ctx.fillText('SKOR ' + verdict.total, x + w / 2, y + 232);
+  // Breakdown besar menjumlah (baris APPROACH disorot).
+  ctx.textAlign = 'left'; let yy = y + 268;
+  for (const row of verdictDisplayRows(verdict)) {
+    if (row.approach) {
+      ctx.fillStyle = 'rgba(140,240,255,0.16)';
+      ctx.beginPath(); ctx.roundRect(x + 16, yy - 26, w - 32, 38, 8); ctx.fill();
+      ctx.strokeStyle = '#8cf0ff'; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+    ctx.fillStyle = row.approach ? '#bffcff' : '#dbe9f5'; ctx.font = 'bold ' + (row.approach ? 26 : 24) + 'px sans-serif';
     ctx.fillText(row.label, x + 26, yy);
     ctx.textAlign = 'right'; ctx.fillStyle = row.value < 0 ? '#ff8a7a' : '#a8ffc4';
     ctx.fillText((row.value > 0 ? '+' : '') + row.value, x + w - 26, yy);
-    ctx.textAlign = 'left'; yy += 26;
+    ctx.textAlign = 'left'; yy += 33;
+    if (row.sub) {
+      ctx.fillStyle = '#8fa9c4'; ctx.font = 'bold 15px sans-serif';
+      ctx.fillText(row.sub, x + 26, yy - 17);
+      yy += 12;
+    }
   }
   ctx.strokeStyle = 'rgba(255,226,138,0.7)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(x + 26, yy - 20); ctx.lineTo(x + w - 26, yy - 20); ctx.stroke();
-  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('TOTAL', x + 26, yy + 6);
-  ctx.textAlign = 'right'; ctx.fillText(String(verdict.total), x + w - 26, yy + 6); ctx.textAlign = 'left';
+  ctx.beginPath(); ctx.moveTo(x + 26, yy - 22); ctx.lineTo(x + w - 26, yy - 22); ctx.stroke();
+  ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 30px sans-serif';
+  ctx.fillText('TOTAL', x + 26, yy + 8);
+  ctx.textAlign = 'right'; ctx.fillText(String(verdict.total), x + w - 26, yy + 8); ctx.textAlign = 'left';
   if (verdict.special.length) {
-    ctx.fillStyle = '#8cf0ff'; ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('★ ' + verdict.special.join(' · '), x + 26, yy + 36);
+    ctx.fillStyle = '#8cf0ff'; ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('★ ' + verdict.special.join(' · '), x + 26, yy + 40);
   }
-  // Replay log 2 awal + 3 akhir.
+  // Replay log ringkas: awal + touchdown + akhir.
   ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 17px sans-serif';
-  ctx.fillText('REPLAY:', x + 26, yy + 62);
-  ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('REPLAY:', x + 26, yy + 64);
+  ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 16px sans-serif';
   const rp = verdict.replay;
-  const shown = rp.length <= 5 ? rp : [rp[0], rp[1], rp[rp.length - 3], rp[rp.length - 2], rp[rp.length - 1]];
-  shown.forEach((l, i) => ctx.fillText('· ' + l, x + 26, yy + 80 + i * 19));
+  const shown = rp.length <= 3 ? rp : [rp[0], rp[rp.length - 2], rp[rp.length - 1]];
+  shown.forEach((l, i) => ctx.fillText('· ' + l, x + 26, yy + 84 + i * 19));
 }
 export function drawVerdict(ctx, good, bad) {
   const g = ctx.createLinearGradient(0, 0, 0, H);

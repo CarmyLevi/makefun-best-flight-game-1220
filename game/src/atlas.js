@@ -1,7 +1,7 @@
 // Atlas Fajar: codex kartu rute, pesawat, landmark, dan kartu sistem
-// (termal, terrain warning, medali, duel) — data untuk layar Atlas.
-// Layar Atlas menampilkan seluruhnya: 24 slip rute, 12 slip pesawat
-// (cruise/stall/kargo), dan 10 chip landmark bernama per pulau.
+// (termal, terrain warning, medali+approach, cargo drop+duel) — data
+// untuk layar Atlas. Kartu sistem besar berangka kunci di atas,
+// lalu 24 slip rute, 12 slip pesawat, 10 chip landmark bernama.
 import { ROUTES, AIRCRAFT, ISLANDS, GOALS, CHAPTERS, islandById } from './routes.js';
 
 export function routeCards() {
@@ -36,11 +36,12 @@ export function landmarkCards() {
   }));
 }
 export function systemCards() {
+  // Baris pendek + angka kunci: kartu sistem besar terbaca di 256×160.
   return [
-    { title: 'TERMAL FAJAR', line1: 'Kolom spiral naik 2.6–4.2 m/s', line2: 'Terbang menembus = lift gratis', line3: 'Hemat fuel di rute Thermal Climb' },
-    { title: 'TERRAIN WARNING', line1: 'GPWS memindai bukit 24 dtk ke depan', line2: 'CAUTION <160 m · WARNING <60 m', line3: 'Naik atau belok sebelum terlambat' },
-    { title: 'MEDALI + APPROACH', line1: 'EMAS ≥2600 · PERAK ≥1900', line2: 'PERUNGGU ≥1200 · Approach A/B/C', line3: 'Crash: tanpa medali, paket rusak +400' },
-    { title: 'CARGO DROP + DUEL', line1: 'Space: lepas paket parasut ke zona drop', line2: 'Bullseye +300 · zona +180 · dekat +60', line3: 'Duel rival: menang = +350 poin verdict' },
+    { title: 'TERMAL FAJAR', line1: 'Lift +2.6–4.2 m/s', line2: 'Kolom spiral naik', line3: 'Hemat fuel · Thermal Climb' },
+    { title: 'TERRAIN WARNING', line1: 'GPWS 24 dtk ke depan', line2: 'WARNING <60 m', line3: 'CAUTION <160 m · naik/belok' },
+    { title: 'MEDALI + APPROACH', line1: 'EMAS ≥2600 · PERAK ≥1900', line2: 'A +400 · B +250 · C +100', line3: 'Crash: tanpa medali +400' },
+    { title: 'CARGO DROP + DUEL', line1: 'Space: paket parasut 60 kg', line2: 'Bullseye +300 · zona +180', line3: 'Duel rival menang +350' },
   ];
 }
 // Kartu 12 pola goal (untuk halaman Atlas & referensi judge).

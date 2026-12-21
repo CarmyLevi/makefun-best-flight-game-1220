@@ -1,11 +1,9 @@
-// Render chase-view LANGIT FAJAR: langit fajar, laut perspektif, pulau
-// + runway trapesium, ring torus, termal, badai, rival, kargo parasut.
+// Render chase-view LANGIT FAJAR.
 import { clamp } from './random.js';
 import { stormCellsAt } from './weather.js';
 
 export const W = 1280, H = 800;
 const FOCAL = 760;
-// Horizon ±30% dari atas frame.
 export function horizonY(plane) { return 262 + plane.pitch * 260; }
 export const TARGET_SCALE = 1.75;
 
@@ -23,7 +21,6 @@ export function project(plane, px, py, palt) {
     scale, fwd,
   };
 }
-// Matahari kiri-atas; tidak boleh di dalam ring aktif.
 export const SUN = { x: 270, y: 232, r: 30 };
 function sky(ctx, night) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -48,23 +45,33 @@ function sea(ctx, plane) {
   const g = ctx.createLinearGradient(0, horizon, 0, H);
   g.addColorStop(0, '#7db3d4'); g.addColorStop(0.25, '#4d8ab5'); g.addColorStop(1, '#245a7d');
   ctx.fillStyle = g; ctx.fillRect(0, horizon, W, H - horizon);
+  // Pita cahaya fajar di horizon.
+  const hg = ctx.createLinearGradient(0, horizon - 8, 0, horizon + 34);
+  hg.addColorStop(0, 'rgba(255,214,150,0.55)'); hg.addColorStop(1, 'rgba(255,214,150,0)');
+  ctx.fillStyle = hg; ctx.fillRect(0, horizon - 8, W, 42);
+  // Siluet pulau jauh di horizon.
+  ctx.fillStyle = 'rgba(70,90,120,0.38)';
+  ctx.beginPath(); ctx.ellipse(170, horizon + 2, 150, 11, 0, Math.PI, 0); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(1040, horizon + 2, 195, 13, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = 'rgba(90,110,140,0.30)';
+  ctx.beginPath(); ctx.ellipse(640, horizon + 2, 120, 8, 0, Math.PI, 0); ctx.fill();
   for (let i = 0; i < 9; i++) {
     const f0 = Math.pow(i / 9, 1.7), f1 = Math.pow((i + 1) / 9, 1.7);
     ctx.fillStyle = i % 2 ? 'rgba(255,230,190,0.05)' : 'rgba(10,40,70,0.06)';
     ctx.fillRect(0, horizon + f0 * (H - horizon), W, (f1 - f0) * (H - horizon));
   }
-  // Whitecap konvergen ke horizon, membesar ke bawah frame.
+  // Whitecap konvergen ke horizon.
   ctx.lineCap = 'round';
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 72; i++) {
     const seed = Math.sin(i * 127.1 + 311.7) * 43758.5453;
     const frac = seed - Math.floor(seed);
     const depth = Math.pow(((i * 0.618) % 1), 1.35);
     const y = horizon + 8 + depth * (H - horizon - 30);
     const spread = 60 + depth * 560;
     const x = W / 2 + (frac - 0.5) * 2 * spread + Math.sin(plane.time * 1.2 + i) * 4;
-    const len = 14 + depth * 90;
-    ctx.strokeStyle = 'rgba(255,240,210,' + (0.18 + depth * 0.4).toFixed(2) + ')';
-    ctx.lineWidth = 1.2 + depth * 2.6;
+    const len = 14 + depth * 110;
+    ctx.strokeStyle = 'rgba(255,240,210,' + (0.22 + depth * 0.48).toFixed(2) + ')';
+    ctx.lineWidth = 1.2 + depth * 3.0;
     ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.lineTo(x + len / 2, y); ctx.stroke();
   }
   const sg = ctx.createLinearGradient(0, horizon, 0, H);
@@ -85,7 +92,6 @@ function plate(ctx, x, y, text, fg, bg, size = 20, align = 'left') {
   ctx.fillText(text, bx + 9, y);
   return w;
 }
-// Ujung runway di layar: ±700 m, tujuan ±0.95 radius.
 function runwayScreen(plane, isl, isTarget, p, rx) {
   const rw = isl.runway;
   const half = isTarget ? isl.r * 0.95 : 700;
@@ -94,27 +100,26 @@ function runwayScreen(plane, isl, isTarget, p, rx) {
   if (!a || !b) return null;
   const aScale = a.scale, bScale = b.scale, aFwd = a.fwd, bFwd = b.fwd;
   let len = Math.hypot(b.x - a.x, b.y - a.y);
-  // Panjang minimum strip tujuan dibatasi 240px layar.
-  const minLen = Math.min(rx * 1.35, 240);
+  // Strip tujuan min 1.15×rx, perpanjangan 85% jauh/15% dekat.
+  const minLen = Math.min(rx * 1.15, 300);
   if (isTarget && len < minLen) {
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const ux = len > 1 ? (b.x - a.x) / len : 1, uy = len > 1 ? (b.y - a.y) / len : 0;
-    const hl = minLen / 2;
-    a = { x: mx - ux * hl, y: my - uy * hl };
-    b = { x: mx + ux * hl, y: my + uy * hl };
+    const add = minLen - len, nearIsA = aFwd <= bFwd;
+    const aExt = nearIsA ? add * 0.15 : add * 0.85, bExt = nearIsA ? add * 0.85 : add * 0.15;
+    a = { x: a.x - ux * aExt, y: a.y - uy * aExt };
+    b = { x: b.x + ux * bExt, y: b.y + uy * bExt };
     len = minLen;
   }
   return { a, b, len, aScale, bScale, aFwd, bFwd };
 }
-// Trapesium runway: lebar ujung ∝ skala proyeksi (dekat > jauh).
 export function runwayTrapOf(plane, isl, isTarget, p, rx) {
   const rs = runwayScreen(plane, isl, isTarget, p, rx);
   if (!rs) return null;
   const { a, b } = rs;
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len, ny = dx / len;
-  // Lebar ∝ scale^1.3 (perspektif dipertegas); dekat>jauh dari fwd asli.
-  const wa = clamp(340 * Math.pow(rs.aScale, 1.3), 7, 64), wb = clamp(340 * Math.pow(rs.bScale, 1.3), 7, 64);
+  // Lebar ∝ scale^1.3 koefisien 560; dekat>jauh dari fwd asli.
+  const wa = clamp(560 * Math.pow(rs.aScale, 1.3), 9, 100), wb = clamp(560 * Math.pow(rs.bScale, 1.3), 9, 100);
   const nearIsA = rs.aFwd <= rs.bFwd;
   return {
     a, b, nx, ny, wa, wb, len: rs.len,
@@ -127,29 +132,29 @@ export function runwayTrapOf(plane, isl, isTarget, p, rx) {
 function drawPapiLights(ctx, trap) {
   const { near, nx, ny } = trap;
   const nearW = trap.nearW / 2;
-  const bx = near.x + nx * (nearW + 20), by = near.y + ny * (nearW + 20);
+  const bx = near.x + nx * (nearW + 24), by = near.y + ny * (nearW + 24) - 18;
   const colors = ['#ffffff', '#ffffff', '#ff3b30', '#ff3b30'];
   colors.forEach((c, i) => {
-    const x = bx + nx * i * 13, y = by + ny * i * 13;
-    const g = ctx.createRadialGradient(x, y, 1, x, y, 11);
+    const x = bx + nx * i * 16, y = by + ny * i * 16;
+    const g = ctx.createRadialGradient(x, y, 1, x, y, 14);
     g.addColorStop(0, c === '#ffffff' ? 'rgba(255,255,255,0.95)' : 'rgba(255,80,70,0.95)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 4.6, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(10,16,34,0.8)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, 7); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(10,16,34,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
   });
 }
 function island(ctx, plane, isl, isTarget) {
   const p = project(plane, isl.x, isl.y, 0);
   if (!p || p.fwd > 26000) return null;
-  // Pulau tujuan 1.75x skala mentah (massa terrain chase-view).
   const rx = isl.r * p.scale * (isTarget ? TARGET_SCALE : 1), ry = rx * 0.30;
   if (rx < 14) return null;
   if (p.x + rx < -10 || p.x - rx > W + 10) return null;
   const hillTop = project(plane, isl.x, isl.y, isl.hill);
-  // Puncak bukit dipertegas, dibatasi di bawah HUD (y>=150).
+  // Puncak bukit dibatasi di bawah banner HUD (y>=196).
   const rawPeak = Math.min(hillTop ? hillTop.y : p.y - ry * 1.6, p.y - Math.max(66, ry * 2.1));
-  const peakY = Math.min(Math.max(rawPeak, 150), p.y - Math.max(40, ry * 1.25));
+  const peakY = Math.min(Math.max(rawPeak, 196), Math.max(196, p.y - Math.max(40, ry * 1.25)));
+  const haze = p.fwd > 9000 ? Math.min(0.4, (p.fwd - 9000) / 30000) : 0;
   ctx.fillStyle = '#e8cf9a';
   ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#5da05e';
@@ -185,7 +190,7 @@ function island(ctx, plane, isl, isTarget) {
   const rs = runwayScreen(plane, isl, isTarget, p, rx);
   const a = rs ? rs.a : null, b = rs ? rs.b : null;
   if (a && b && isTarget) {
-    // Runway trapesium: tepi dekat > jauh, threshold, PAPI, lampu tepi.
+    // Runway trapesium + PAPI + lampu tepi.
     const trap = runwayTrapOf(plane, isl, true, p, rx);
     const { nx, ny, wa, wb } = trap;
     ctx.fillStyle = '#232a33';
@@ -246,18 +251,37 @@ function island(ctx, plane, isl, isTarget) {
       ctx.beginPath(); ctx.moveTo(e.x - nx * hw, e.y - ny * hw); ctx.lineTo(e.x + nx * hw, e.y + ny * hw); ctx.stroke();
     }
   }
-  if (isTarget && rx > 40) {
-    const bx = p.x, by = peakY;
-    ctx.fillStyle = '#fff3c4';
-    ctx.beginPath(); ctx.arc(bx, by, Math.max(3, 7 * p.scale), 0, 7); ctx.fill();
-    const sweep = Math.sin(plane.time * 1.8) * 0.7;
-    ctx.fillStyle = 'rgba(255,243,196,0.30)';
-    ctx.beginPath(); ctx.moveTo(bx, by);
-    ctx.lineTo(bx + Math.cos(sweep - 0.5) * rx * 1.5, by + Math.sin(sweep - 0.5) * rx * 0.5);
-    ctx.lineTo(bx + Math.cos(sweep + 0.5) * rx * 1.5, by + Math.sin(sweep + 0.5) * rx * 0.5);
-    ctx.closePath(); ctx.fill();
+  if (haze > 0) {
+    ctx.fillStyle = 'rgba(185,212,238,' + haze.toFixed(2) + ')';
+    ctx.beginPath(); ctx.ellipse(p.x, (peakY + p.y) / 2, rx * 0.85, (p.y - peakY) / 2 + ry * 0.4, 0, 0, 7); ctx.fill();
   }
-  // Label digambar drawScene pada pass terakhir.
+  if (isTarget && rx > 40) {
+    // Suar emas pulau tujuan: menara + bola berhalo + berkas sapuan.
+    const bx = p.x, by = peakY;
+    const orbR = clamp(rx * 0.075, 9, 22);
+    const sweep = Math.sin(plane.time * 1.8) * 0.7;
+    ctx.fillStyle = 'rgba(255,220,120,0.34)';
+    for (const sgn of [1, -1]) {
+      ctx.beginPath(); ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(sweep + (sgn > 0 ? 0 : Math.PI) - 0.42) * rx * 1.7, by + Math.sin(sweep + (sgn > 0 ? 0 : Math.PI) - 0.42) * rx * 0.55);
+      ctx.lineTo(bx + Math.cos(sweep + (sgn > 0 ? 0 : Math.PI) + 0.42) * rx * 1.7, by + Math.sin(sweep + (sgn > 0 ? 0 : Math.PI) + 0.42) * rx * 0.55);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#2c3442';
+    ctx.beginPath();
+    ctx.moveTo(bx - orbR * 0.8, by + orbR * 1.7); ctx.lineTo(bx - orbR * 0.45, by);
+    ctx.lineTo(bx + orbR * 0.45, by); ctx.lineTo(bx + orbR * 0.8, by + orbR * 1.7);
+    ctx.closePath(); ctx.fill();
+    const bg = ctx.createRadialGradient(bx, by, 1, bx, by, orbR * 3.4);
+    bg.addColorStop(0, 'rgba(255,240,170,0.95)'); bg.addColorStop(0.35, 'rgba(255,205,80,0.55)'); bg.addColorStop(1, 'rgba(255,190,60,0)');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, by, orbR * 3.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath(); ctx.arc(bx, by, orbR, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath(); ctx.arc(bx - orbR * 0.3, by - orbR * 0.3, orbR * 0.32, 0, 7); ctx.fill();
+  }
+
   const mid = (a && b) ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : p;
   return { isl, isTarget, p, rx, ry, mid, peakY };
 }
@@ -281,6 +305,9 @@ function targetLabelPos(info, avoidBoxes) {
     [cx - 300, belowY], [cx + 300, belowY],
     [cx - 300, aboveY], [cx + 300, aboveY],
     [cx, belowY + 44], [cx, aboveY - 40],
+    [cx - 420, belowY], [cx + 420, belowY],
+    [cx - 180, belowY + 44], [cx + 180, belowY + 44],
+    [cx, belowY + 88], [cx - 300, belowY + 44], [cx + 300, belowY + 44],
   ];
   for (const [sx, sy] of slots) {
     const lx = Math.max(150, Math.min(sx, W - 150));
@@ -294,12 +321,12 @@ function targetLabelPos(info, avoidBoxes) {
   return { lx, ly, box: islandLabelBox(info, lx, ly) };
 }
 // Pass label pulau (tujuan selalu berlabel utuh).
-function drawIslandLabels(ctx, infos, playerBox, ringBox, rivalBox) {
+function drawIslandLabels(ctx, infos, playerBox, ringBox, rivalBox, extraAvoid = []) {
   const avoidStatic = [MINIMAP_BOX, [978, 122, 1256, 226], [28, H - 108, W - 28, H - 24], [340, 122, 940, 180]];
   const target = infos.find((i) => i.isTarget);
   let targetBox = null;
   if (target && target.rx > 60 && target.p.x > 40 && target.p.x < W - 40) {
-    const { lx, ly, box } = targetLabelPos(target, [playerBox, ringBox, rivalBox, ...avoidStatic].filter(Boolean));
+    const { lx, ly, box } = targetLabelPos(target, [playerBox, ringBox, rivalBox, ...extraAvoid, ...avoidStatic].filter(Boolean));
     targetBox = box;
     ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.moveTo(lx, ly + (ly < target.mid.y ? 9 : -26)); ctx.lineTo(target.mid.x, target.mid.y + 6); ctx.stroke();
@@ -307,7 +334,7 @@ function drawIslandLabels(ctx, infos, playerBox, ringBox, rivalBox) {
   }
   for (const info of infos) {
     if (info.isTarget || info.rx < 70) continue;
-    // Pulau terlihat substansial di frame.
+
     if (info.p.x - info.rx < -30 || info.p.x + info.rx > W + 30) continue;
     if (info.p.x < 60 || info.p.x > W - 60) continue;
     const lx = Math.max(120, Math.min(info.mid.x, W - 380));
@@ -316,7 +343,7 @@ function drawIslandLabels(ctx, infos, playerBox, ringBox, rivalBox) {
     if (box[0] < 14 || box[2] > W - 14 || box[1] < 196 || box[3] > H - 116) continue;
     if (boxHit(box, targetBox)) continue;
     if (avoidStatic.some((b) => boxHit(box, b))) continue;
-    // Tertutup pulau lain yang lebih besar (elipsnya menimpa plate)?
+
     const covered = infos.some((o) => o !== info && o.rx > info.rx &&
       boxHit(box, [o.p.x - o.rx, o.peakY - 4, o.p.x + o.rx, o.p.y + o.ry]));
     if (covered) continue;
@@ -328,7 +355,7 @@ function drawIslandLabels(ctx, infos, playerBox, ringBox, rivalBox) {
 }
 // Slot badge antrean bebas kotak hindar.
 function queueBadgeSlot(p, rx, ry, avoidBoxes) {
-  const w = 196, h = 38;
+  const w = 218, h = 44;
   const slots = [
     [p.x, p.y - ry - 14], [p.x + rx + 96, p.y - ry - 14], [p.x - rx - 96, p.y - ry - 14],
     [p.x + rx + 104, p.y + 8], [p.x - rx - 104, p.y + 8], [p.x, p.y + ry + 30],
@@ -336,6 +363,11 @@ function queueBadgeSlot(p, rx, ry, avoidBoxes) {
     [p.x + rx + 140, p.y + ry + 26], [p.x - rx - 140, p.y + ry + 26],
     [p.x, p.y - ry - 58], [p.x + rx + 180, p.y - 20], [p.x - rx - 180, p.y - 20],
     [p.x + rx + 200, p.y + ry + 44], [p.x - rx - 200, p.y + ry + 44],
+    [p.x + rx + 150, p.y + ry + 80], [p.x - rx - 150, p.y + ry + 80],
+    [p.x + rx + 170, p.y + ry + 110], [p.x - rx - 170, p.y + ry + 110],
+    [p.x + rx + 240, p.y + ry + 40], [p.x - rx - 240, p.y + ry + 40],
+    [p.x + rx + 300, p.y + ry + 90], [p.x - rx - 300, p.y + ry + 90],
+    [p.x, p.y + ry + 90], [p.x + rx + 230, p.y - 30], [p.x - rx - 230, p.y - 30],
   ];
   for (const [cx, cy] of slots) {
     const box = [cx - w / 2, cy - 28, cx + w / 2, cy + 10];
@@ -389,7 +421,7 @@ function ringDraw(ctx, plane, ring, idx, total, isNext, isQueueNext = false, avo
   ctx.restore();
   let badgeBox = null;
   if (isNext) {
-    // Chip jarak ring dari state asli.
+
     const label = 'RING ' + (idx + 1) + '/' + total + (dist != null ? ' · ' + Math.round(dist) + ' m' : '');
     ctx.font = 'bold 26px sans-serif';
     const pw = ctx.measureText(label).width + 18;
@@ -399,12 +431,12 @@ function ringDraw(ctx, plane, ring, idx, total, isNext, isQueueNext = false, avo
     ctx.beginPath(); ctx.moveTo(anchorX, chip.ly - 8); ctx.lineTo(p.x + (chip.lx > p.x ? rx * 0.8 : -rx * 0.8), p.y); ctx.stroke();
     plate(ctx, chip.lx, chip.ly, label, '#1a1206', '#ffcf3f', 26);
   } else if (isQueueNext) {
-    // Badge hanya ring berikutnya.
+
     const slot = queueBadgeSlot(p, rx, ry, avoidBoxes);
     badgeBox = slot.box;
     ctx.strokeStyle = 'rgba(255,233,176,0.85)'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(slot.cx, slot.cy - 24); ctx.lineTo(p.x, p.y - ry * 0.7); ctx.stroke();
-    plate(ctx, slot.cx, slot.cy, '→ RING ' + (idx + 1), '#ffe9b0', 'rgba(10,16,34,0.9)', 20, 'center');
+    ctx.beginPath(); ctx.moveTo(slot.cx, slot.cy - 28); ctx.lineTo(p.x, p.y - ry * 0.7); ctx.stroke();
+    plate(ctx, slot.cx, slot.cy, '→ RING ' + (idx + 1), '#ffe9b0', 'rgba(10,16,34,0.9)', 24, 'center');
   }
   // Ring antrean lain tanpa badge.
   return { p, rx, ry, badgeBox };
@@ -412,8 +444,8 @@ function ringDraw(ctx, plane, ring, idx, total, isNext, isQueueNext = false, avo
 // Proyeksi kolom termal + kotak kolomnya (untuk uji tumpang tindih).
 function thermalProj(plane, th) {
   const base = project(plane, th.x, th.y, 0);
-  // Puncak kolom 650 m agar tidak menusuk HUD.
-  const top = project(plane, th.x, th.y, 650);
+  // Puncak kolom 560 m agar tidak menusuk banner HUD.
+  const top = project(plane, th.x, th.y, 560);
   if (!base || !top || base.fwd > 14000) return null;
   const wTop = Math.max(10, th.r * top.scale), wBase = Math.max(14, th.r * base.scale);
   const halfW = Math.max(wBase, wTop) * 0.52;
@@ -433,6 +465,10 @@ function thermalLabelSlot(tp, avoidBoxes) {
     [tp.base.x + tp.halfW + 190, tp.base.y + 30], [tp.base.x - tp.halfW - 190, tp.base.y + 30],
     [tp.base.x + tp.halfW + 190, ay - 58], [tp.base.x - tp.halfW - 190, ay - 58],
     [tp.base.x, tp.base.y + 74], [tp.base.x + tp.halfW + 100, ay + 96], [tp.base.x - tp.halfW - 100, ay + 96],
+    [tp.base.x + tp.halfW + 190, ay + 140], [tp.base.x - tp.halfW - 190, ay + 140],
+    [tp.base.x + tp.halfW + 100, ay + 140], [tp.base.x - tp.halfW - 100, ay + 140],
+    [tp.base.x, ay + 170], [tp.base.x + tp.halfW + 190, ay + 96], [tp.base.x - tp.halfW - 190, ay + 96],
+    [tp.base.x, tp.base.y + 110], [tp.base.x + tp.halfW + 280, ay + 60], [tp.base.x - tp.halfW - 280, ay + 60],
   ];
   for (const [sx, sy] of slots) {
     const cx = Math.max(102, Math.min(sx, W - 102)), cy = Math.max(238, Math.min(sy, H - 180));
@@ -491,9 +527,37 @@ function thermalLabelDraw(ctx, tp, avoidBoxes) {
   plate(ctx, slot.cx, slot.cy, 'TERMAL +' + tp.th.lift.toFixed(1), '#06222b', '#8cf0ff', 22, 'center');
   return slot.box;
 }
-function stormDraw(ctx, plane, front, t) {
+// Slot plate FRONT BADAI bebas kotak hindar.
+export function stormPlateSlot(state, avoidBoxes = []) {
+  const front = state.world.front;
+  if (!front) return null;
+  const w = 196;
+  for (const c of stormCellsAt(front, state.t)) {
+    const p = project(state.plane, c.x, c.y, 420);
+    if (!p || p.fwd > 20000) continue;
+    const rx = c.r * p.scale, ry = rx * 0.52;
+    if (rx <= 70) continue;
+    const slots = [
+      [p.x, p.y - ry - 8], [p.x, p.y + ry + 34],
+      [p.x - rx - 100, p.y], [p.x + rx + 100, p.y],
+      [p.x, p.y - ry - 52], [p.x, p.y + ry + 72],
+      [p.x, p.y + ry + 150], [p.x - 70, p.y + ry + 190], [p.x + 90, p.y + ry + 110],
+    ];
+    const stat = [MINIMAP_BOX, [978, 122, 1256, 226], [340, 122, 940, 180], [28, H - 108, W - 28, H - 24]];
+    for (const [sx, sy] of slots) {
+      const cx = Math.max(108, Math.min(sx, W - 108)), cy = Math.max(214, Math.min(sy, H - 140));
+      const box = [cx - w / 2, cy - 27, cx + w / 2, cy + 8];
+      if (box[0] < 14 || box[2] > W - 14 || box[1] < 186 || box[3] > H - 116) continue;
+      if (avoidBoxes.some((b) => boxHit(box, b)) || stat.some((b) => boxHit(box, b))) continue;
+      return { cx, cy, box, cell: { x: p.x, y: p.y, rx, ry } };
+    }
+    const cx = Math.max(108, Math.min(p.x, W - 108)), cy = Math.max(262, p.y - ry - 8);
+    return { cx, cy, box: [cx - w / 2, cy - 27, cx + w / 2, cy + 8], cell: { x: p.x, y: p.y, rx, ry } };
+  }
+  return null;
+}
+function stormDraw(ctx, plane, front, t, plateSlot = null) {
   if (!front) return;
-  let plateDrawn = false;
   for (const c of stormCellsAt(front, t)) {
     const p = project(plane, c.x, c.y, 420);
     if (!p || p.fwd > 20000) continue;
@@ -511,131 +575,161 @@ function stormDraw(ctx, plane, front, t) {
       const fy = p.y + ry * 0.55 + ((i * 37) % 40);
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - 7, fy + 22); ctx.stroke();
     }
-    if (rx > 70 && !plateDrawn) { plate(ctx, Math.max(120, Math.min(p.x, W - 120)), Math.max(200, p.y - ry - 8), 'FRONT BADAI', '#ffd9d9', 'rgba(40,14,20,0.85)', 20, 'center'); plateDrawn = true; }
+  }
+  if (plateSlot) {
+    ctx.strokeStyle = 'rgba(255,217,217,0.8)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(plateSlot.cx, plateSlot.cy + (plateSlot.cy < plateSlot.cell.y ? 8 : -27));
+    ctx.lineTo(plateSlot.cell.x, plateSlot.cell.y + (plateSlot.cy < plateSlot.cell.y ? -plateSlot.cell.ry * 0.7 : plateSlot.cell.ry * 0.7)); ctx.stroke();
+    plate(ctx, plateSlot.cx, plateSlot.cy, 'FRONT BADAI', '#ffd9d9', 'rgba(40,14,20,0.88)', 21, 'center');
   }
 }
-export function drawPlane(ctx, x, y, size, roll, colors, label) {
-  // Chase-view belakang-atas: hidung kecil jauh, ekor dekat kamera.
+export function drawPlane(ctx, x, y, size, roll, colors, label, shadow = true) {
+  // Chase-view perspektif: hidung kecil jauh, ekor besar dekat kamera.
   const s = size / 100;
-  ctx.fillStyle = 'rgba(10,20,40,0.25)';
-  ctx.beginPath(); ctx.ellipse(x + size * 0.10, y + size * 0.40, size * 0.44, size * 0.065, roll * 0.35, 0, 7); ctx.fill();
+  if (shadow) {
+    ctx.fillStyle = 'rgba(10,20,40,0.22)';
+    ctx.beginPath(); ctx.ellipse(x + size * 0.12, y + size * 0.42, size * 0.42, size * 0.06, roll * 0.35, 0, 7); ctx.fill();
+  }
   ctx.save(); ctx.translate(x, y); ctx.rotate(roll);
   ctx.scale(s, s);
-  const outline = 'rgba(24,18,28,0.38)';
-  // Sayap menyapu ke belakang-bawah.
-  const wingHalf = (sign, light) => {
+  const outline = 'rgba(24,18,28,0.42)';
+  const bank = clamp(roll, -1, 1), ab = Math.abs(bank);
+  // Sayap sisi bank ter-foreshorten 20%; sisi naik lebih panjang.
+  const wingHalf = (sign) => {
+    const down = sign * bank > 0;
+    const lenF = down ? 1 - 0.20 * ab : 1;
+    const tipY = down ? 8 + 10 * ab : 4 - 7 * ab;
+    const tipX = 104 * lenF;
     ctx.fillStyle = colors.wing;
     ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(sign * 86, 4);
-    ctx.quadraticCurveTo(sign * 104, 8, sign * 103, 16);
-    ctx.quadraticCurveTo(sign * 102, 23, sign * 90, 24);
-    ctx.lineTo(sign * 18, 20);
-    ctx.lineTo(0, 20);
+    ctx.moveTo(0, -10);
+    ctx.lineTo(sign * 84 * lenF, tipY - 4);
+    ctx.quadraticCurveTo(sign * tipX, tipY, sign * tipX, tipY + 8);
+    ctx.quadraticCurveTo(sign * tipX * 0.98, tipY + 15, sign * 88 * lenF, tipY + 16);
+    ctx.lineTo(sign * 18, 22);
+    ctx.lineTo(0, 22);
     ctx.closePath(); ctx.fill();
-    ctx.fillStyle = light ? 'rgba(255,255,255,0.22)' : 'rgba(30,10,20,0.20)';
+    // Permukaan atas terang (sisi naik) vs bawah gelap (sisi turun).
+    ctx.fillStyle = down ? 'rgba(30,10,20,0.26)' : 'rgba(255,255,255,0.24)';
     ctx.beginPath();
-    ctx.moveTo(0, light ? -8 : 10); ctx.lineTo(sign * 86, light ? 4 : 14);
-    ctx.quadraticCurveTo(sign * 103, light ? 8 : 20, sign * 100, light ? 14 : 23);
-    ctx.lineTo(sign * 18, light ? 2 : 20); ctx.lineTo(0, light ? 2 : 20);
+    ctx.moveTo(0, down ? 8 : -10); ctx.lineTo(sign * 84 * lenF, down ? tipY + 8 : tipY - 4);
+    ctx.quadraticCurveTo(sign * tipX, down ? tipY + 12 : tipY, sign * tipX * 0.97, down ? tipY + 15 : tipY + 7);
+    ctx.lineTo(sign * 18, down ? 22 : 2); ctx.lineTo(0, down ? 22 : 2);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle = colors.nose;
     ctx.beginPath();
-    ctx.moveTo(sign * 72, 6); ctx.lineTo(sign * 82, 8); ctx.lineTo(sign * 82, 21); ctx.lineTo(sign * 72, 19);
+    ctx.moveTo(sign * 70 * lenF, tipY - 1); ctx.lineTo(sign * 81 * lenF, tipY + 1);
+    ctx.lineTo(sign * 81 * lenF, tipY + 14); ctx.lineTo(sign * 70 * lenF, tipY + 12);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(24,18,28,0.30)'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(sign * 28, 16); ctx.lineTo(sign * 88, 19); ctx.stroke();
+    ctx.strokeStyle = 'rgba(24,18,28,0.32)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(sign * 28, 18); ctx.lineTo(sign * 86 * lenF, tipY + 12); ctx.stroke();
+    ctx.strokeStyle = outline; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -10); ctx.lineTo(sign * 84 * lenF, tipY - 4);
+    ctx.quadraticCurveTo(sign * tipX, tipY, sign * tipX, tipY + 8);
+    ctx.quadraticCurveTo(sign * tipX * 0.98, tipY + 15, sign * 88 * lenF, tipY + 16);
+    ctx.lineTo(sign * 18, 22);
+    ctx.stroke();
+    return { tipX: sign * tipX * 0.97, tipY: tipY + 7 };
   };
-  wingHalf(-1, roll > 0);
-  wingHalf(1, roll <= 0);
-  ctx.strokeStyle = outline; ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-103, 16); ctx.quadraticCurveTo(-104, 8, -86, 4); ctx.lineTo(86, 4);
-  ctx.quadraticCurveTo(104, 8, 103, 16); ctx.quadraticCurveTo(102, 23, 90, 24);
-  ctx.lineTo(18, 20); ctx.lineTo(-18, 20); ctx.lineTo(-90, 24);
-  ctx.quadraticCurveTo(-102, 23, -103, 16);
-  ctx.stroke();
-  for (const [lx, c] of [[-100, '#ff5544'], [100, '#51ff7a']]) {
-    const g = ctx.createRadialGradient(lx, 15, 1, lx, 15, 11);
+  const tipL = wingHalf(-1);
+  const tipR = wingHalf(1);
+  for (const [tip, c] of [[tipL, '#ff5544'], [tipR, '#51ff7a']]) {
+    const g = ctx.createRadialGradient(tip.tipX, tip.tipY, 1, tip.tipX, tip.tipY, 11);
     g.addColorStop(0, c); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, 15, 11, 0, 7); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(lx, 15, 3.8, 0, 7); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tip.tipX, tip.tipY, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(tip.tipX, tip.tipY, 3.8, 0, 7); ctx.fill();
   }
-  // Fuselage foreshorten: panjang tampak ~0.38x bentang.
+  // Fuselage foreshorten tegas: hidung sempit jauh, ekor lebar dekat.
   ctx.fillStyle = colors.body;
   ctx.beginPath();
-  ctx.moveTo(0, -34);
-  ctx.quadraticCurveTo(6, -33, 9, -24);
-  ctx.quadraticCurveTo(17, -8, 19, 6);
-  ctx.quadraticCurveTo(18, 20, 12, 30);
-  ctx.quadraticCurveTo(6, 38, 0, 38);
-  ctx.quadraticCurveTo(-6, 38, -12, 30);
-  ctx.quadraticCurveTo(-18, 20, -19, 6);
-  ctx.quadraticCurveTo(-17, -8, -9, -24);
-  ctx.quadraticCurveTo(-6, -33, 0, -34);
+  ctx.moveTo(0, -38);
+  ctx.quadraticCurveTo(5, -37, 8, -26);
+  ctx.quadraticCurveTo(15, -10, 18, 6);
+  ctx.quadraticCurveTo(20, 22, 24, 36);
+  ctx.quadraticCurveTo(16, 46, 0, 46);
+  ctx.quadraticCurveTo(-16, 46, -24, 36);
+  ctx.quadraticCurveTo(-20, 22, -18, 6);
+  ctx.quadraticCurveTo(-15, -10, -8, -26);
+  ctx.quadraticCurveTo(-5, -37, 0, -38);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = outline; ctx.lineWidth = 2.2; ctx.stroke();
+  // Shading bawah fuselage (sisi kamera/bawah lebih gelap).
+  ctx.fillStyle = 'rgba(60,20,10,0.20)';
+  ctx.beginPath();
+  ctx.moveTo(-18, 6); ctx.quadraticCurveTo(-20, 22, -24, 36);
+  ctx.quadraticCurveTo(-16, 46, 0, 46); ctx.quadraticCurveTo(16, 46, 24, 36);
+  ctx.quadraticCurveTo(20, 22, 18, 6); ctx.quadraticCurveTo(0, 14, -18, 6);
+  ctx.closePath(); ctx.fill();
   ctx.fillStyle = colors.nose;
   ctx.beginPath();
-  ctx.moveTo(0, -34);
-  ctx.quadraticCurveTo(6, -33, 9, -24);
-  ctx.quadraticCurveTo(10, -20, 10, -18);
-  ctx.lineTo(-10, -18);
-  ctx.quadraticCurveTo(-10, -20, -9, -24);
-  ctx.quadraticCurveTo(-6, -33, 0, -34);
+  ctx.moveTo(0, -38);
+  ctx.quadraticCurveTo(5, -37, 8, -26);
+  ctx.quadraticCurveTo(9, -21, 9, -19);
+  ctx.lineTo(-9, -19);
+  ctx.quadraticCurveTo(-9, -21, -8, -26);
+  ctx.quadraticCurveTo(-5, -37, 0, -38);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(24,18,28,0.35)'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(-10, -18); ctx.lineTo(10, -18); ctx.stroke();
-  ctx.fillStyle = 'rgba(240,245,255,0.30)';
-  ctx.beginPath(); ctx.ellipse(0, -37, 16, 4.4, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(240,245,255,0.45)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.ellipse(0, -37, 16, 4.4, 0, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-9, -19); ctx.lineTo(9, -19); ctx.stroke();
+  ctx.fillStyle = 'rgba(240,245,255,0.32)';
+  ctx.beginPath(); ctx.ellipse(0, -41, 17, 4.6, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(240,245,255,0.48)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(0, -41, 17, 4.6, 0, 0, 7); ctx.stroke();
   ctx.fillStyle = colors.nose;
-  ctx.beginPath(); ctx.moveTo(-4, -32); ctx.quadraticCurveTo(0, -41, 4, -32); ctx.quadraticCurveTo(0, -30, -4, -32); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-3.6, -35); ctx.quadraticCurveTo(0, -44, 3.6, -35); ctx.quadraticCurveTo(0, -33, -3.6, -35); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#173a5e';
-  ctx.beginPath(); ctx.ellipse(0, -6, 10, 11, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -7, 9.5, 10.5, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#bfe8ff';
-  ctx.beginPath(); ctx.ellipse(0, -7, 8, 9, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -8, 7.6, 8.6, 0, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.beginPath(); ctx.ellipse(-2.6, -11, 2.8, 4, -0.3, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(0, 30); ctx.quadraticCurveTo(1, 8, 0, -2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-2.4, -12, 2.6, 3.8, -0.3, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(bank * -3, 34); ctx.quadraticCurveTo(bank * -2, 8, 0, -2); ctx.stroke();
   ctx.fillStyle = colors.wing;
-  ctx.beginPath(); ctx.ellipse(0, 14, 15, 4.6, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 16, 16, 4.8, 0, 0, 7); ctx.fill();
+  // Stabilizer horizontal besar di bawah (dekat kamera).
   ctx.fillStyle = colors.wing;
   ctx.beginPath();
-  ctx.moveTo(-48, 42);
-  ctx.quadraticCurveTo(-50, 35, -40, 34);
-  ctx.lineTo(40, 34);
-  ctx.quadraticCurveTo(50, 35, 48, 42);
-  ctx.quadraticCurveTo(46, 49, 36, 49);
-  ctx.lineTo(-36, 49);
-  ctx.quadraticCurveTo(-46, 49, -48, 42);
+  ctx.moveTo(-56, 47);
+  ctx.quadraticCurveTo(-58, 39, -46, 38);
+  ctx.lineTo(46, 38);
+  ctx.quadraticCurveTo(58, 39, 56, 47);
+  ctx.quadraticCurveTo(54, 55, 42, 55);
+  ctx.lineTo(-42, 55);
+  ctx.quadraticCurveTo(-54, 55, -56, 47);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = outline; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = colors.nose;
-  ctx.fillRect(-48, 40, 9, 6); ctx.fillRect(39, 40, 9, 6);
-  // Sirip tegak bilah tengah + rudder.
+  ctx.fillRect(-56, 45, 10, 7); ctx.fillRect(46, 45, 10, 7);
+  // Sirip tegak besar bilah tengah + rudder (bukti ekor dekat kamera).
   ctx.fillStyle = colors.wing;
   ctx.beginPath();
-  ctx.moveTo(-6.5, 18);
-  ctx.quadraticCurveTo(-7.5, 34, -4, 46);
-  ctx.quadraticCurveTo(0, 51, 4, 46);
-  ctx.quadraticCurveTo(7.5, 34, 6.5, 18);
-  ctx.quadraticCurveTo(0, 14, -6.5, 18);
+  ctx.moveTo(-8, 16);
+  ctx.quadraticCurveTo(-9, 36, -5, 52);
+  ctx.quadraticCurveTo(0, 58, 5, 52);
+  ctx.quadraticCurveTo(9, 36, 8, 16);
+  ctx.quadraticCurveTo(0, 11, -8, 16);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = outline; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = colors.nose;
   ctx.beginPath();
-  ctx.moveTo(-5, 39); ctx.quadraticCurveTo(0, 51, 5, 39); ctx.quadraticCurveTo(0, 43, -5, 39);
+  ctx.moveTo(-6, 44); ctx.quadraticCurveTo(0, 58, 6, 44); ctx.quadraticCurveTo(0, 49, -6, 44);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.moveTo(0, 20); ctx.lineTo(0, 44); ctx.stroke();
-  const tg = ctx.createRadialGradient(0, 49, 1, 0, 49, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(0, 50); ctx.stroke();
+  const tg = ctx.createRadialGradient(0, 56, 1, 0, 56, 10);
   tg.addColorStop(0, 'rgba(255,255,255,0.95)'); tg.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(0, 49, 10, 0, 7); ctx.fill();
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(0, 56, 10, 0, 7); ctx.fill();
   ctx.restore();
   if (label) plate(ctx, x, y - size * 0.55, label, '#ffe0f0', 'rgba(60,10,40,0.85)', 20, 'center');
+}
+// Konstanta panel cockpit besar (256×160).
+export const COCKPIT_PANEL_TOP = 470, COCKPIT_GAUGE_R = 84, COCKPIT_DIGITAL_FONT = 30;
+export function cockpitApproachText(state) {
+  const ai = state.approachInfo;
+  if (!ai) return null;
+  return 'APPROACH ' + ai.grade + ' · GLIDE ' + (ai.glideOk ? 'OK' : 'CEK') + ' · XW ' + Math.round(ai.crosswindKt) + ' kt · RUNWAY ' + Math.round(state.nextDist || 0) + ' m';
 }
 // Layout cockpit untuk drawCockpit + test.
 export function cockpitLayout(state) {
@@ -648,7 +742,11 @@ export function cockpitLayout(state) {
     const rp = project(plane, ring.x, ring.y, ring.alt);
     if (rp) ringProj = { x: rp.x, y: rp.y, rx: Math.max(16, ring.r * rp.scale), ry: Math.max(16, ring.r * rp.scale) * 0.78 };
   }
-  return { runwayTrap: trap, ringProj, targetProj: tp ? { x: tp.x, y: tp.y, rx: world.to.r * tp.scale * TARGET_SCALE } : null };
+  return {
+    runwayTrap: trap, ringProj, targetProj: tp ? { x: tp.x, y: tp.y, rx: world.to.r * tp.scale * TARGET_SCALE } : null,
+    panelTop: COCKPIT_PANEL_TOP, gaugeR: COCKPIT_GAUGE_R, digitalFont: COCKPIT_DIGITAL_FONT,
+    approachText: cockpitApproachText(state),
+  };
 }
 // Cockpit: windshield, runway+PAPI, ring, dial lit + digital, HUD.
 export function drawCockpit(ctx, state) {
@@ -673,25 +771,25 @@ export function drawCockpit(ctx, state) {
       ctx.restore();
       // Chip ring di kiri ring agar bebas label ZONA DROP di kanan.
       const chipLabel = 'RING ' + (ringIdx + 1) + '/' + world.rings.length + ' · ' + Math.round(state.nextDist || 0) + ' m';
-      ctx.font = 'bold 24px sans-serif';
+      ctx.font = 'bold 27px sans-serif';
       const chipW = ctx.measureText(chipLabel).width + 18;
       const chipX = Math.max(120, rp.x - rx - 18 - chipW);
       ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(chipX + chipW + 6, rp.y - 2); ctx.lineTo(rp.x - rx * 0.8, rp.y); ctx.stroke();
-      plate(ctx, chipX, rp.y + 6, chipLabel, '#1a1206', '#ffcf3f', 24);
+      plate(ctx, chipX, rp.y + 6, chipLabel, '#1a1206', '#ffcf3f', 27);
     }
   }
   ctx.fillStyle = '#141a24';
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(150, 0); ctx.lineTo(90, H - 300); ctx.lineTo(0, H - 300); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(W - 150, 0); ctx.lineTo(W - 90, H - 300); ctx.lineTo(W, H - 300); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(150, 0); ctx.lineTo(90, COCKPIT_PANEL_TOP); ctx.lineTo(0, COCKPIT_PANEL_TOP); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(W - 150, 0); ctx.lineTo(W - 90, COCKPIT_PANEL_TOP); ctx.lineTo(W, COCKPIT_PANEL_TOP); ctx.closePath(); ctx.fill();
   ctx.fillRect(0, 0, W, 44);
-  ctx.fillStyle = '#1d2531'; ctx.fillRect(0, H - 316, W, 22);
+  ctx.fillStyle = '#1d2531'; ctx.fillRect(0, COCKPIT_PANEL_TOP - 16, W, 22);
   ctx.strokeStyle = 'rgba(160,200,255,0.35)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(150, 44); ctx.lineTo(90, H - 300); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(W - 150, 44); ctx.lineTo(W - 90, H - 300); ctx.stroke();
-  const py = H - 300;
-  ctx.fillStyle = '#232a36'; ctx.fillRect(0, py, W, 300);
-  ctx.fillStyle = '#2e3947'; ctx.beginPath(); ctx.roundRect(70, py + 16, W - 140, 252, 16); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(150, 44); ctx.lineTo(90, COCKPIT_PANEL_TOP); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 150, 44); ctx.lineTo(W - 90, COCKPIT_PANEL_TOP); ctx.stroke();
+  const py = COCKPIT_PANEL_TOP;
+  ctx.fillStyle = '#232a36'; ctx.fillRect(0, py, W, H - py);
+  ctx.fillStyle = '#2e3947'; ctx.beginPath(); ctx.roundRect(56, py + 14, W - 112, H - py - 28, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(160,200,255,0.4)'; ctx.lineWidth = 2; ctx.stroke();
   const hdg = String(Math.round(((plane.heading * 180 / Math.PI) % 360 + 360) % 360)).padStart(3, '0');
   const speedKt = Math.round(plane.speed / 0.514);
@@ -702,51 +800,51 @@ export function drawCockpit(ctx, state) {
     ['FUEL', Math.round(plane.fuel) + '%', clamp(plane.fuel / 100, 0, 1)],
   ];
   gauges.forEach(([label, val, frac], i) => {
-    const x = 215 + i * 285, y = py + 108;
-    ctx.fillStyle = '#0d1320'; ctx.beginPath(); ctx.arc(x, y, 66, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(x, y, 66, 0, 7); ctx.stroke();
-    ctx.strokeStyle = 'rgba(200,230,255,0.7)'; ctx.lineWidth = 2;
+    const x = 215 + i * 285, y = py + 122, R = COCKPIT_GAUGE_R;
+    ctx.fillStyle = '#0d1320'; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,230,255,0.7)'; ctx.lineWidth = 2.4;
     for (let k = 0; k < 12; k++) {
       const a = k / 12 * Math.PI * 2;
-      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 54, y + Math.sin(a) * 54); ctx.lineTo(x + Math.cos(a) * 62, y + Math.sin(a) * 62); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (R - 14), y + Math.sin(a) * (R - 14)); ctx.lineTo(x + Math.cos(a) * (R - 4), y + Math.sin(a) * (R - 4)); ctx.stroke();
     }
     const na = -Math.PI * 0.75 + frac * Math.PI * 1.5;
-    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(na) * 48, y + Math.sin(na) * 48); ctx.stroke();
-    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = '#9fb6cc'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x, y - 76);
-    ctx.fillStyle = '#0a2018'; ctx.beginPath(); ctx.roundRect(x - 62, y + 40, 124, 34, 6); ctx.fill();
-    ctx.strokeStyle = '#2f7d5c'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#7dffb0'; ctx.font = 'bold 23px monospace'; ctx.fillText(val, x, y + 65);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(na) * (R - 22), y + Math.sin(na) * (R - 22)); ctx.stroke();
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x, y - R - 10);
+    ctx.fillStyle = '#0a2018'; ctx.beginPath(); ctx.roundRect(x - 76, y + R - 30, 152, 44, 6); ctx.fill();
+    ctx.strokeStyle = '#2f7d5c'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#7dffb0'; ctx.font = 'bold ' + COCKPIT_DIGITAL_FONT + 'px monospace'; ctx.fillText(val, x, y + R + 2);
   });
   const lamps = [['STALL', plane.stalled, '#ff5544'], ['FLAPS', plane.flaps, '#7dff9a'], ['BOOST', plane.boost, '#ffd23f'], ['GEAR DOWN', !plane.airborne, '#8fd0ff']];
   lamps.forEach(([label, on, color], i) => {
-    const x = 215 + i * 285, y = py + 216;
-    ctx.fillStyle = on ? color : '#3a4452'; ctx.beginPath(); ctx.arc(x - 64, y - 6, 10, 0, 7); ctx.fill();
-    ctx.fillStyle = '#dbe9f5'; ctx.font = 'bold 19px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(label, x - 46, y);
+    const x = 215 + i * 285, y = py + 268;
+    ctx.fillStyle = on ? color : '#3a4452'; ctx.beginPath(); ctx.arc(x - 76, y - 7, 13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#dbe9f5'; ctx.font = 'bold 23px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(label, x - 54, y);
   });
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(8,14,30,0.88)'; ctx.beginPath(); ctx.roundRect(W / 2 - 330, 56, 660, 52, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(8,14,30,0.88)'; ctx.beginPath(); ctx.roundRect(W / 2 - 360, 54, 720, 60, 10); ctx.fill();
   ctx.strokeStyle = '#8cf0ff'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#bffcff'; ctx.font = 'bold 28px monospace';
-  ctx.fillText('ALT ' + Math.round(plane.alt) + ' m · SPD ' + speedKt + ' kt · HDG ' + hdg + '°', W / 2, 92);
-  if (state.approachInfo) {
-    const ai = state.approachInfo;
-    plate(ctx, W / 2, 142, 'APPROACH GLIDE ' + (ai.glideOk ? 'OK' : 'CEK') + ' · XW ' + Math.round(ai.crosswindKt) + ' kt · RUNWAY ' + Math.round(state.nextDist || 0) + ' m', '#06222b', '#8cf0ff', 22, 'center');
+  ctx.fillStyle = '#bffcff'; ctx.font = 'bold 34px monospace';
+  ctx.fillText('ALT ' + Math.round(plane.alt) + ' m · SPD ' + speedKt + ' kt · HDG ' + hdg + '°', W / 2, 97);
+  const approachText = cockpitApproachText(state);
+  if (approachText) {
+    plate(ctx, W / 2, 152, approachText, '#06222b', '#8cf0ff', 28, 'center');
   }
   plate(ctx, 170, py - 36, 'KAMERA COCKPIT · C chase', '#ffe9b0', 'rgba(10,16,34,0.88)', 19);
 }
-// Chase-view v3: pesawat besar tengah-bawah (640,508,300), hidung ke ring.
-export const PLAYER_CX = 640, PLAYER_CY = 508, PLAYER_SIZE = 300;
+// Chase-view final: pesawat (672,508,300), hidung segaris ring.
+export const PLAYER_CX = 672, PLAYER_CY = 508, PLAYER_SIZE = 300;
 export function playerScreen(state) {
-  const rot = clamp(0.30 + state.plane.roll * 0.25, 0.18, 0.55);
+  const rot = clamp(0.16 + state.plane.roll * 0.22, 0.10, 0.42);
   const s = PLAYER_SIZE / 100;
   const pt = (lx, ly) => {
     const x = lx * s, y = ly * s;
     return [PLAYER_CX + x * Math.cos(rot) - y * Math.sin(rot), PLAYER_CY + x * Math.sin(rot) + y * Math.cos(rot)];
   };
-  const nose = pt(0, -41), tail = pt(0, 51);
-  const pts = [[0, -41], [-104, 8], [104, 8], [-104, 24], [104, 24], [-50, 49], [50, 49], [0, 51], [-19, -8], [19, -8]].map(([lx, ly]) => pt(lx, ly));
+  const nose = pt(0, -44), tail = pt(0, 58);
+  const pts = [[0, -44], [-104, 4], [104, 12], [-104, 22], [104, 30], [-58, 55], [58, 55], [0, 58], [-20, -8], [20, -8]].map(([lx, ly]) => pt(lx, ly));
   const xs = pts.map((c) => c[0]), ys = pts.map((c) => c[1]);
   return {
     cx: PLAYER_CX, cy: PLAYER_CY, size: PLAYER_SIZE, rot, nose, tail,
@@ -771,8 +869,7 @@ function rivalBoxOf(state) {
   const xs = pts.map((c) => c[0]), ys = pts.map((c) => c[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
-// Termal utama: yang distaging (state.primaryThermal) bila ada; selain
-// itu kolom terlihat di kiri ring aktif terdekat, atau kolom terdekat.
+// Termal utama: staged bila ada, selain itu kolom kiri ring terdekat.
 function pickPrimaryThermal(state, ringBox) {
   const plane = state.plane;
   const tps = state.world.thermals.map((th) => thermalProj(plane, th)).filter(Boolean);
@@ -782,7 +879,7 @@ function pickPrimaryThermal(state, ringBox) {
     if (found) return { primary: found, tps };
   }
   const ringCx = ringBox ? (ringBox[0] + ringBox[2]) / 2 : W * 0.6;
-  const left = tps.filter((tp) => tp.base.x >= 290 && tp.base.x <= ringCx - 120 && tp.top.y >= 110)
+  const left = tps.filter((tp) => tp.base.x >= 290 && tp.base.x <= ringCx - 120 && tp.top.y >= 150)
     .sort((a, b) => a.base.fwd - b.base.fwd);
   if (left.length) return { primary: left[0], tps };
   return { primary: [...tps].sort((a, b) => a.base.fwd - b.base.fwd)[0], tps };
@@ -805,28 +902,30 @@ export function coverLayout(state) {
   }
   const { primary, tps } = pickPrimaryThermal(state, ringBox);
   const thermalBox = primary ? primary.box : null;
-  // Kotak label pulau tujuan: slot bebas pesawat + ring + zona statis.
-  let targetLabelBox = null, targetProj = null, runwayLen = 0, islandBox = null, islandBoxes = [];
+  // Trapesium + suar dulu: slot label menghindarinya.
+  let targetLabelBox = null, targetProj = null, runwayLen = 0, islandBox = null, islandBoxes = [], beaconBox = null;
   const tp = project(plane, world.to.x, world.to.y, 0);
+  const runwayTrap = tp ? runwayTrapOf(plane, world.to, true, tp, world.to.r * tp.scale * TARGET_SCALE) : null;
   if (tp) {
     const rx = world.to.r * tp.scale * TARGET_SCALE, ry = rx * 0.30;
     const hillTop = project(plane, world.to.x, world.to.y, world.to.hill);
     const rawPeak = Math.min(hillTop ? hillTop.y : tp.y - ry * 1.6, tp.y - Math.max(66, ry * 2.1));
-    const peakY = Math.min(Math.max(rawPeak, 150), tp.y - Math.max(40, ry * 1.25));
+    const peakY = Math.min(Math.max(rawPeak, 196), Math.max(196, tp.y - Math.max(40, ry * 1.25)));
     targetProj = { x: tp.x, y: tp.y, rx, ry, fwd: tp.fwd, peakY };
-    // Kotak visual pulau (bukit + pantai tengah) untuk uji rival.
     islandBox = [tp.x - rx * 0.78, peakY - 6, tp.x + rx * 0.78, tp.y + ry + 6];
-    // Tiga kotak mengikuti bentuk bukit.
     islandBoxes = [
       [tp.x - rx * 0.45, peakY - 4, tp.x + rx * 0.45, peakY + 34],
       [tp.x - rx * 0.72, tp.y - ry * 0.95, tp.x + rx * 0.72, tp.y + 2],
       [tp.x - rx, tp.y, tp.x + rx, tp.y + ry + 4],
     ];
+    const orbR = clamp(rx * 0.075, 9, 22);
+    // Kotak bola suar inti (halo cahaya boleh di belakang banner).
+    beaconBox = [tp.x - orbR, peakY - orbR, tp.x + orbR, peakY + orbR * 1.7];
     const rs = runwayScreen(plane, world.to, true, tp, rx);
     runwayLen = rs ? rs.len : 0;
     const mid = rs ? { x: (rs.a.x + rs.b.x) / 2, y: (rs.a.y + rs.b.y) / 2 } : tp;
     const info = { isl: world.to, isTarget: true, p: tp, rx, ry, mid, peakY };
-    targetLabelBox = targetLabelPos(info, [playerBox, ringBox, rivalBox, MINIMAP_BOX, [978, 122, 1256, 226], [28, H - 108, W - 28, H - 24], [340, 122, 940, 180]].filter(Boolean)).box;
+    targetLabelBox = targetLabelPos(info, [playerBox, ringBox, rivalBox, runwayTrap ? runwayTrap.box : null, beaconBox, MINIMAP_BOX, [978, 122, 1256, 226], [28, H - 108, W - 28, H - 24], [340, 122, 940, 180]].filter(Boolean)).box;
   }
   // Kotak label rival sebelum badge antrean.
   let rivalLabelBox = null;
@@ -837,8 +936,9 @@ export function coverLayout(state) {
       rivalLabelBox = [rp2.x - 105, rp2.y - sz * 0.55 - 28, rp2.x + 105, rp2.y - sz * 0.55 + 10];
     }
   }
-  const chipBox = ringProj ? ringChipBox(ringProj, ringProj.rx, ringProj.ry, 292, [rivalLabelBox, rivalBox].filter(Boolean)).box : null;
-  const dzEarly = dropZoneScreen(state);
+  // Zona drop: label bebas runway + label tujuan + rival + pesawat.
+  const dz = dropZoneScreen(state, [runwayTrap ? runwayTrap.box : null, targetLabelBox, rivalBox, rivalLabelBox, playerBox].filter(Boolean));
+  const chipBox = ringProj ? ringChipBox(ringProj, ringProj.rx, ringProj.ry, 292, [rivalLabelBox, rivalBox, thermalBox].filter(Boolean)).box : null;
   let queueBadgeBox = null, queueProj = null;
   const queueBoxes = [];
   world.rings.forEach((qr, i) => {
@@ -849,16 +949,20 @@ export function coverLayout(state) {
     queueBoxes.push([qp.x - qrx, qp.y - qry, qp.x + qrx, qp.y + qry]);
     if (i === ringIdx + 1) {
       queueProj = { x: qp.x, y: qp.y, rx: qrx, ry: qry };
-      queueBadgeBox = queueBadgeSlot(qp, qrx, qry, [ringBox, thermalBox, targetLabelBox, playerBox, rivalBox, rivalLabelBox, chipBox, dzEarly ? dzEarly.labelBox : null].filter(Boolean)).box;
+      queueBadgeBox = queueBadgeSlot(qp, qrx, qry, [ringBox, thermalBox, targetLabelBox, playerBox, rivalBox, rivalLabelBox, chipBox, dz ? dz.labelBox : null, runwayTrap ? runwayTrap.box : null, dz ? dz.box : null].filter(Boolean)).box;
     }
   });
+  const stormPlate = stormPlateSlot(state, [ringBox, chipBox, queueBadgeBox, targetLabelBox, thermalBox].filter(Boolean));
   const thermalLabelBox = primary
-    ? thermalLabelSlot(primary, [ringBox, rivalBox, targetLabelBox, queueBadgeBox, playerBox, MINIMAP_BOX, chipBox, dzEarly ? dzEarly.labelBox : null, ...queueBoxes].filter(Boolean)).box
+    ? thermalLabelSlot(primary, [ringBox, rivalBox, rivalLabelBox, targetLabelBox, queueBadgeBox, playerBox, MINIMAP_BOX, chipBox, dz ? dz.labelBox : null, runwayTrap ? runwayTrap.box : null, stormPlate ? stormPlate.box : null, ...queueBoxes].filter(Boolean)).box
     : null;
-  // Trapesium + kargo + zona + garis panduan.
-  const runwayTrap = tp ? runwayTrapOf(plane, world.to, true, tp, world.to.r * tp.scale * TARGET_SCALE) : null;
+  // Bayangan pesawat: proyeksi titik tanah kamera chase, geser kanan.
+  const gp = project(chaseCamera(plane), plane.x, plane.y, 0);
+  const shadowCx = (gp ? gp.x : ps.cx) + 36;
+  const shadowCy = Math.max(gp ? gp.y : ps.cy + 90, ps.cy + 78);
+  const shadowRx = clamp(120 * (gp ? gp.scale : 1.46), 95, 185), shadowRy = shadowRx * 0.16;
+  const shadowBox = [shadowCx - shadowRx, shadowCy - shadowRy, shadowCx + shadowRx, shadowCy + shadowRy];
   const cs = cargoScreen(state);
-  const dz = dropZoneScreen(state);
   return {
     playerBox, rivalBox, rivalLabelBox, ringBox, ringProj, queueBadgeBox, queueProj, queueBoxes,
     targetLabelBox, targetProj, islandBox, islandBoxes, thermalBox, thermalLabelBox,
@@ -868,6 +972,9 @@ export function coverLayout(state) {
     sun: world.route.night ? { x: SUN.x, y: 120, r: 26 } : { ...SUN },
     runwayLen,
     runwayTrap,
+    beaconBox,
+    shadowBox, shadowProj: { x: shadowCx, y: shadowCy, rx: shadowRx, ry: shadowRy },
+    stormPlateBox: stormPlate ? stormPlate.box : null,
     cargoBox: cs ? cs.box : null, cargoProj: cs ? { x: cs.p.x, y: cs.p.y, size: cs.size } : null,
     dropZoneBox: dz ? dz.box : null, dropZoneProj: dz ? { x: dz.p.x, y: dz.p.y, rx: dz.rx } : null,
     guideLine: ringProj ? { from: ps.nose, to: [ringProj.x, ringProj.y] } : null,
@@ -899,29 +1006,46 @@ export function cargoScreen(state) {
   const s = clamp(46 * p.scale * 2.2, 30, 92);
   return { cargo, p, size: s, box: [p.x - s * 0.62, p.y - s * 0.85, p.x + s * 0.62, p.y + s * 0.55] };
 }
-// Proyeksi zona drop pulau tujuan + kotak layarnya.
-export function dropZoneScreen(state) {
+// Proyeksi zona drop + slot label bebas kotak hindar.
+export function dropZoneScreen(state, avoidBoxes = []) {
   const zone = state.world.dropZone;
   if (!zone) return null;
   const p = project(state.plane, zone.x, zone.y, 0);
   if (!p) return null;
-  const rx = Math.max(30, zone.r * p.scale * TARGET_SCALE), ry = rx * 0.32;
-  const ly = Math.max(210, p.y - ry - 14);
-  return { zone, p, rx, ry, box: [p.x - rx, p.y - ry, p.x + rx, p.y + ry], labelBox: [p.x - 95, ly - 27, p.x + 95, ly + 8] };
+  const rx = Math.max(44, zone.r * p.scale * TARGET_SCALE), ry = rx * 0.32;
+  const slots = [
+    [p.x, p.y - ry - 14], [p.x, p.y + ry + 36],
+    [p.x - rx - 72, p.y + 4], [p.x + rx + 72, p.y + 4],
+    [p.x - rx - 72, p.y - ry - 14], [p.x + rx + 72, p.y - ry - 14],
+    [p.x, p.y + ry + 80], [p.x - rx - 72, p.y + ry + 60], [p.x + rx + 72, p.y + ry + 60],
+    [p.x - rx - 72, p.y + ry + 110], [p.x + rx + 72, p.y + ry + 110],
+    [p.x, p.y + ry + 130], [p.x - rx - 72, p.y + ry + 150], [p.x + rx + 72, p.y + ry + 150],
+    [p.x, p.y - ry - 60], [p.x - rx - 140, p.y + ry + 60], [p.x + rx + 140, p.y + ry + 60],
+  ];
+  let labelPos = { x: p.x, y: Math.max(214, p.y - ry - 14) };
+  let labelBox = [labelPos.x - 95, labelPos.y - 27, labelPos.x + 95, labelPos.y + 8];
+  for (const [sx, sy] of slots) {
+    const cx = Math.max(103, Math.min(sx, W - 103)), cy = Math.max(214, Math.min(sy, H - 140));
+    const box = [cx - 95, cy - 27, cx + 95, cy + 8];
+    if (box[0] < 14 || box[2] > W - 14 || box[1] < 186 || box[3] > H - 116) continue;
+    if (avoidBoxes.some((b) => boxHit(box, b))) continue;
+    labelPos = { x: cx, y: cy }; labelBox = box; break;
+  }
+  return { zone, p, rx, ry, box: [p.x - rx, p.y - ry, p.x + rx, p.y + ry], labelBox, labelPos };
 }
-function drawDropZone(ctx, state) {
-  const dz = dropZoneScreen(state);
+function drawDropZone(ctx, state, dzIn = null) {
+  const dz = dzIn || dropZoneScreen(state);
   if (!dz) return null;
   const { p, rx, ry } = dz;
-  ctx.strokeStyle = '#ff8c3b'; ctx.lineWidth = 4;
+  ctx.strokeStyle = '#ff8c3b'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,200,120,0.85)'; ctx.lineWidth = 2.4;
+  ctx.strokeStyle = 'rgba(255,200,120,0.85)'; ctx.lineWidth = 2.6;
   ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * 0.38, ry * 0.38, 0, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#ff8c3b'; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill();
-  const ly = Math.max(210, p.y - ry - 14);
+  ctx.fillStyle = '#ff8c3b'; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill();
+  const lp = dz.labelPos;
   ctx.strokeStyle = '#ffb27d'; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(p.x, ly + 8); ctx.lineTo(p.x, p.y - ry); ctx.stroke();
-  plate(ctx, p.x, ly, 'ZONA DROP', '#2b1503', '#ffb27d', 20, 'center');
+  ctx.beginPath(); ctx.moveTo(lp.x, lp.y + (lp.y < p.y ? 8 : -27)); ctx.lineTo(p.x, p.y + (lp.y < p.y ? -ry : ry)); ctx.stroke();
+  plate(ctx, lp.x, lp.y, 'ZONA DROP', '#2b1503', '#ffb27d', 22, 'center');
   return dz;
 }
 function drawCargo(ctx, state, ps) {
@@ -954,13 +1078,33 @@ function drawCargo(ctx, state, ps) {
   plate(ctx, p.x, crateY + ch + 24, 'KARGO', '#ffe9b0', 'rgba(43,21,3,0.88)', 17, 'center');
   return cs;
 }
-// Garis panduan putus-putus dari hidung pesawat ke ring aktif.
+// Garis panduan hidung→ring + kepala panah masuk ring.
 function drawGuideLine(ctx, ps, ringProj) {
   if (!ringProj) return null;
-  ctx.strokeStyle = 'rgba(255,226,138,0.9)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+  ctx.strokeStyle = 'rgba(255,226,138,0.95)'; ctx.lineWidth = 4.5; ctx.setLineDash([12, 8]);
   ctx.beginPath(); ctx.moveTo(ps.nose[0], ps.nose[1]); ctx.lineTo(ringProj.x, ringProj.y); ctx.stroke();
   ctx.setLineDash([]);
+  const dx = ringProj.x - ps.nose[0], dy = ringProj.y - ps.nose[1];
+  const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  const ax = ringProj.x - ux * ringProj.rx * 0.55, ay = ringProj.y - uy * ringProj.rx * 0.55;
+  ctx.fillStyle = '#ffe28a';
+  ctx.beginPath();
+  ctx.moveTo(ax + ux * 16, ay + uy * 16);
+  ctx.lineTo(ax - uy * 9, ay + ux * 9);
+  ctx.lineTo(ax + uy * 9, ay - ux * 9);
+  ctx.closePath(); ctx.fill();
   return { from: ps.nose, to: [ringProj.x, ringProj.y] };
+}
+// Bayangan elips pesawat di air (bukti ketinggian chase-view).
+function drawPlayerShadow(ctx, layout) {
+  const sp = layout.shadowProj;
+  if (!sp) return;
+  ctx.fillStyle = 'rgba(8,24,48,0.20)';
+  ctx.beginPath(); ctx.ellipse(sp.x, sp.y, sp.rx * 1.18, sp.ry * 1.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(8,24,48,0.34)';
+  ctx.beginPath(); ctx.ellipse(sp.x, sp.y, sp.rx, sp.ry, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(8,24,48,0.30)';
+  ctx.beginPath(); ctx.ellipse(sp.x, sp.y, sp.rx * 0.45, sp.ry * 0.62, 0, 0, 7); ctx.fill();
 }
 export function drawScene(ctx, state) {
   const { plane, world, ringIdx, t } = state;
@@ -982,14 +1126,17 @@ export function drawScene(ctx, state) {
     thermalDraw(ctx, plane, tp.th, t, 'faint');
   }
   if (primary) thermalDraw(ctx, plane, primary.th, t, 'primary');
-  stormDraw(ctx, plane, world.front, t);
+  const stormPlate = stormPlateSlot(state, [layout.ringBox, layout.ringChipBox, layout.queueBadgeBox, layout.targetLabelBox, layout.thermalBox].filter(Boolean));
+  stormDraw(ctx, plane, world.front, t, stormPlate);
   world.rings.forEach((ring, i) => {
-    if (i > ringIdx) ringDraw(ctx, plane, ring, i, world.rings.length, false, i === ringIdx + 1, [layout.ringBox, layout.thermalBox, layout.targetLabelBox, layout.playerBox, layout.rivalBox, layout.rivalLabelBox, layout.ringChipBox, layout.dropZoneLabelBox].filter(Boolean));
+    if (i > ringIdx) ringDraw(ctx, plane, ring, i, world.rings.length, false, i === ringIdx + 1, [layout.ringBox, layout.thermalBox, layout.targetLabelBox, layout.playerBox, layout.rivalBox, layout.rivalLabelBox, layout.ringChipBox, layout.dropZoneLabelBox, layout.runwayTrap ? layout.runwayTrap.box : null, layout.dropZoneBox].filter(Boolean));
   });
-  if (ringIdx < world.rings.length) ringDraw(ctx, plane, world.rings[ringIdx], ringIdx, world.rings.length, true, false, [layout.rivalLabelBox, layout.rivalBox].filter(Boolean), state.nextDist);
+  if (ringIdx < world.rings.length) ringDraw(ctx, plane, world.rings[ringIdx], ringIdx, world.rings.length, true, false, [layout.rivalLabelBox, layout.rivalBox, layout.thermalBox].filter(Boolean), state.nextDist);
   // Zona drop + garis panduan pesawat->ring (bukti mekanik courier).
-  drawDropZone(ctx, state);
+  drawDropZone(ctx, state, dropZoneScreen(state, [layout.runwayTrap ? layout.runwayTrap.box : null, layout.targetLabelBox, layout.rivalBox, layout.rivalLabelBox, layout.playerBox].filter(Boolean)));
   if (state.camera !== 'cockpit') drawGuideLine(ctx, playerScreen(state), layout.ringProj);
+  // Bayangan pesawat di air sebelum badan pesawat digambar.
+  drawPlayerShadow(ctx, layout);
   // Rival ghost: hidung searah rute (kanan-atas), tidak menutupi ring.
   if (state.rivalPos) {
     const rp = project(plane, state.rivalPos.x, state.rivalPos.y, state.rivalPos.alt);
@@ -998,12 +1145,12 @@ export function drawScene(ctx, state) {
   // Pesawat chase-view; kargo sesudahnya agar terbaca di depan.
   const shake = plane.shake > 0 ? Math.sin(t * 40) * 3 * plane.shake : 0;
   const ps = playerScreen(state);
-  drawPlane(ctx, ps.cx + shake, ps.cy, ps.size, ps.rot, { body: '#ff9a3c', wing: '#e56b1f', nose: '#fff3c4' }, null);
+  drawPlane(ctx, ps.cx + shake, ps.cy, ps.size, ps.rot, { body: '#ff9a3c', wing: '#e56b1f', nose: '#fff3c4' }, null, false);
   drawCargo(ctx, state, ps);
   // Pass label terakhir di atas pesawat.
-  const targetBox = drawIslandLabels(ctx, infos, layout.playerBox, layout.ringBox, layout.rivalBox);
+  const targetBox = drawIslandLabels(ctx, infos, layout.playerBox, layout.ringBox, layout.rivalBox, [layout.runwayTrap ? layout.runwayTrap.box : null, layout.dropZoneLabelBox, layout.beaconBox].filter(Boolean));
   if (primary) {
-    thermalLabelDraw(ctx, primary, [layout.ringBox, layout.rivalBox, targetBox || layout.targetLabelBox, layout.queueBadgeBox, layout.playerBox, MINIMAP_BOX, layout.ringChipBox, layout.dropZoneLabelBox, ...layout.queueBoxes].filter(Boolean));
+    thermalLabelDraw(ctx, primary, [layout.ringBox, layout.rivalBox, layout.rivalLabelBox, targetBox || layout.targetLabelBox, layout.queueBadgeBox, layout.playerBox, MINIMAP_BOX, layout.ringChipBox, layout.dropZoneLabelBox, layout.runwayTrap ? layout.runwayTrap.box : null, layout.stormPlateBox, ...layout.queueBoxes].filter(Boolean));
   }
 }
 export { plate };
