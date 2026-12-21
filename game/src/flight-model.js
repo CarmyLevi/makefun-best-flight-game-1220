@@ -1,6 +1,4 @@
-// Model terbang murni (tanpa DOM): throttle->speed, pitch/roll->climb/turn,
-// stall, overspeed, flaps, fuel, damage, grading landing, dan autopilot
-// deterministik yang dipakai test + staging screenshot.
+// Model terbang murni: fisika, stall, grading, approach grade, autopilot.
 import { clamp, wrapAngle } from './random.js';
 import { windVector, crosswindKt, stormIntensityAt, thermalLiftAt } from './weather.js';
 
@@ -87,8 +85,7 @@ export function stepPlane(plane, input, env, dt) {
   }
   plane.thermal = th.thermal; plane.thermalLift = th.lift; plane.storm = storm;
 
-  // Lepas landas / menyentuh tanah. Touchdown hanya setelah pesawat benar
-  // terangkat (lifted) dan sedang turun — bukan pada langkah liftoff.
+  // Touchdown hanya setelah lifted dan turun.
   const ground = env.terrainAt ? env.terrainAt(plane.x, plane.y) : 0;
   if (!plane.airborne && plane.speed > vs * 1.08 && plane.pitch > 0.08) plane.airborne = true;
   if (plane.airborne && plane.alt > ground + 6) plane.lifted = true;
@@ -100,7 +97,7 @@ export function stepPlane(plane, input, env, dt) {
   return null;
 }
 
-// Grading touchdown: sink + alignment + lateral + crosswind -> mulus/keras/crash.
+// Grading touchdown -> mulus/keras/crash + crosswindKt asli.
 export function gradeLanding(plane, env) {
   const sink = Math.max(0, plane.sinkRate);
   const rw = env.runway;
@@ -112,6 +109,23 @@ export function gradeLanding(plane, env) {
   if (sink > 9 || alignErr > 32 || latErr > 260 || plane.speed < stallSpeed(plane) * 0.7) grade = 'crash';
   else if (sink > 4.2 || alignErr > 14 || latErr > 90 || xw > 17) grade = 'keras';
   return { grade, sink, alignErr, latErr, crosswindKt: xw, speedKt: plane.speed / KT };
+}
+// Approach A/B/C dari deviasi glidepath + crosswind; glideOk = sink sehat.
+export function approachGrade(info) {
+  const sink = Math.max(0, info.sink || 0);
+  const latErr = Math.abs(info.latErr || 0);
+  const alignErr = Math.abs(info.alignErr || 0);
+  const xw = Math.abs(info.crosswindKt || 0);
+  // Sink di bawah ideal (greaser) dihukum 0.35x saja.
+  const sinkDev = sink > 2.8 ? sink - 2.8 : (2.8 - sink) * 0.35;
+  const glideDev = sinkDev + latErr / 55 + alignErr / 6 + Math.max(0, xw - 8) * 0.28;
+  const grade = glideDev <= 2.4 ? 'A' : glideDev <= 6.0 ? 'B' : 'C';
+  const value = grade === 'A' ? 400 : grade === 'B' ? 250 : 100;
+  return {
+    grade, value, glideDev,
+    glideOk: sink >= 1.2 && sink <= 4.6,
+    crosswindKt: xw, sink, latErr, alignErr,
+  };
 }
 export function lateralOffset(plane, rw) {
   const dx = plane.x - rw.x, dy = plane.y - rw.y;

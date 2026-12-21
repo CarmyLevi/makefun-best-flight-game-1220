@@ -1,8 +1,7 @@
-// Rute & misi LANGIT FAJAR: 10 pulau, 12 pesawat, 24 rute (12 pola goal
-// berlogika penuh + 12 varian parameter, dilabeli jujur), simulasi rute,
-// verdict dengan breakdown menjumlah persis, dan medali EMAS/PERAK/PERUNGGU.
+// Rute & misi: 10 pulau, 12 pesawat, 24 rute, verdict + medali.
 import { makeRng, rngRange, rngInt, clamp, seedFromDateString } from './random.js';
-import { makePlane, stepPlane, autopilotInput, KT } from './flight-model.js';
+import { makePlane, stepPlane, autopilotInput, approachGrade, KT } from './flight-model.js';
+import { makeDropZone } from './cargo-drop.js';
 import { makeWind, makeStormFront, makeRouteThermals } from './weather.js';
 import { makeTerrain, terrainWarning } from './terrain-warning.js';
 import { makeRival, rivalAt, duelResult } from './rivals.js';
@@ -58,6 +57,8 @@ function routeDef(n, goal, from, to, opts = {}) {
     name: opts.name, from, to, chapter: Math.ceil(n / 8),
     rings: opts.rings ?? 5, windKt: opts.windKt ?? 8, storms: opts.storms ?? 0,
     night: !!opts.night, cargoKg: opts.cargoKg ?? 0, variantOf: opts.variantOf || null,
+    // Rute drop: Space lepas parasut ke zona tujuan.
+    drop: opts.drop ?? (goal === 'cargo' || goal === 'rescue'),
     altCap: opts.altCap || 0, timeLimit: opts.timeLimit ?? 420,
     brief: opts.brief || GOALS[goal].desc,
   };
@@ -83,7 +84,7 @@ export const ROUTES = [
   routeDef(17, 'storm', 'ombak', 'sinta', { name: 'Front Kedua', storms: 6, windKt: 18, variantOf: 'rute-05' }),
   routeDef(18, 'nightmail', 'sinta', 'mira', { name: 'Suar Terakhir', night: true, rings: 6, variantOf: 'rute-06' }),
   routeDef(19, 'rescue', 'mira', 'luma', { name: 'Rakit Kedua', rings: 5, variantOf: 'rute-07' }),
-  routeDef(20, 'hugger', 'luma', 'fajar', { name: 'Pulang Rendah', altCap: 220, rings: 7, variantOf: 'rute-08' }),
+  routeDef(20, 'hugger', 'luma', 'fajar', { name: 'Pulang Rendah', altCap: 220, rings: 7, variantOf: 'rute-08', drop: true }),
   routeDef(21, 'thermal', 'fajar', 'tala', { name: 'Lift Menara Tala', rings: 6, variantOf: 'rute-09' }),
   routeDef(22, 'precision', 'tala', 'sriti', { name: 'Jarum Sriti', rings: 5, variantOf: 'rute-10' }),
   routeDef(23, 'deadline', 'sriti', 'wira', { name: 'Deadline Pelabuhan', timeLimit: 240, variantOf: 'rute-11' }),
@@ -114,7 +115,8 @@ export function buildRouteWorld(route, seed) {
   const front = route.storms > 0 ? makeStormFront(seed + route.n * 13, route.storms, midX, midY) : null;
   const thermals = makeRouteThermals(seed + route.n * 7, from, to, ISLANDS);
   const rival = (route.goal === 'race' || route.goal === 'duel') ? makeRival(route, rings, seed) : null;
-  return { route, from, to, rings, wind, front, thermals, rival, terrainAt: makeTerrain(ISLANDS), runway: to.runway };
+  const dropZone = makeDropZone(to);
+  return { route, from, to, rings, wind, front, thermals, rival, dropZone, terrainAt: makeTerrain(ISLANDS), runway: to.runway };
 }
 
 // Simulasi penuh satu rute dengan autopilot (atau reckless untuk panel crash).
@@ -140,8 +142,7 @@ export function simulateRoute(route, aircraft, seed, opts = {}) {
       input = autopilotInput(plane, ring, { boost: opts.boost });
       if (route.goal === 'thermal' && plane.thermalLift > 1) input.throttleDelta = -1.2; // hemat: naik pakai termal
     } else {
-      // Approach sejajar runway: pilih arah runway dari sisi pesawat berada,
-      // terbang ke titik approach 1800 m di belakang threshold, lalu final.
+      // Approach sejajar runway ke titik 1800 m belakang threshold.
       const rw = world.runway;
       approachTimer += dt;
       if (approachHeading === null) {
@@ -155,8 +156,7 @@ export function simulateRoute(route, aircraft, seed, opts = {}) {
       }
       const ah = approachHeading;
       const ax = Math.cos(ah), ay = Math.sin(ah);
-      // Koreksi cross-track: bidik titik di garis runway yang digeser
-      // berlawanan offset lateral agar pesawat konvergen ke centerline.
+      // Koreksi cross-track ke centerline.
       const lat = -ay * (plane.x - rw.x) + ax * (plane.y - rw.y);
       const corr = -lat * 1.15;
       const approachPt = { x: rw.x - ax * 1800, y: rw.y - ay * 1800, alt: 150 };
@@ -170,24 +170,20 @@ export function simulateRoute(route, aircraft, seed, opts = {}) {
       input = autopilotInput(plane, target, { approach: true });
       if (opts.reckless) { input.pitchIn = -0.9; input.throttleDelta = 1.5; input.flaps = false; }
       else if (onFinal) {
-        // Steer ke heading runway dengan offset koreksi cross-track:
-        // pesawat konvergen ke centerline sambil sejajar landasan.
+        // Steer sejajar runway + koreksi cross-track.
         const desired = ah + clamp(-lat / 350, -0.45, 0.45);
         let herr = desired - plane.heading;
         while (herr > Math.PI) herr -= Math.PI * 2;
         while (herr < -Math.PI) herr += Math.PI * 2;
         input.rollIn = clamp(herr * 2.2, -1, 1);
-        // Glidepath ke titik touchdown (120 m sesudah pusat runway):
-        // alt target menyusut menurut jarak along-track, bukan jarak radial,
-        // supaya pesawat tidak naik lagi setelah melewati pusat runway.
+        // Glidepath menurut jarak along-track.
         const distToTd = Math.max(0, 120 - along);
         const wantAlt = clamp(distToTd * 0.09, 0, 150);
         input.pitchIn = clamp((wantAlt - plane.alt) / 90, -0.55, 0.2);
         if (along > -60 && plane.alt > 6) input.pitchIn = Math.min(input.pitchIn, -0.34);
       }
     }
-    // Hindari terrain: GPWS warning -> naik, kecuali sedang final approach
-    // (di final, bukit di seberang runway memang terlihat oleh scan GPWS).
+    // GPWS warning -> naik (kecuali final).
     const twNow = terrainWarning(plane, world.terrainAt);
     const inApproach = ringIdx >= world.rings.length;
     const dRwNow = Math.hypot(world.to.x - plane.x, world.to.y - plane.y);
@@ -227,9 +223,7 @@ export function simulateRoute(route, aircraft, seed, opts = {}) {
   return result;
 }
 
-// Verdict: breakdown menjumlah persis + medali dari ambang skor.
-// medalForScore hanya untuk pendaratan yang selamat; crash ditangani
-// di buildVerdict (tanpa medali + pengantaran dasar paket rusak 400).
+// Verdict: breakdown menjumlah persis; crash tanpa medali.
 export function medalForScore(score) {
   if (score >= 2600) return { name: 'EMAS', label: 'Medali Emas Fajar' };
   if (score >= 1900) return { name: 'PERAK', label: 'Medali Perak Fajar' };
@@ -240,8 +234,7 @@ export function buildVerdict(r) {
   const p = r.plane, route = r.route;
   const grade = p.landing ? p.landing.grade : 'crash';
   const rows = [];
-  // Crash: paket rusak, pengantaran dasar turun dari 1000 ke 400 —
-  // panel jatuh tidak lagi terbaca hampir sepadan dengan panel mulus.
+  // Crash: pengantaran dasar 400 (paket rusak).
   if (grade === 'crash') rows.push({ label: 'Pengantaran dasar (paket rusak)', value: 400 });
   else rows.push({ label: 'Pengantaran dasar', value: 1000 });
   rows.push({ label: 'Ring ' + r.ringsDone + '/' + r.ringsTotal + ' × 200', value: r.ringsDone * 200 });
@@ -259,8 +252,13 @@ export function buildVerdict(r) {
   else if (route.goal === 'nightmail') { goalBonus = 260; goalLabel = 'Suar pos malam'; }
   else { goalBonus = r.ringsDone === r.ringsTotal ? 200 : 0; goalLabel = 'Ring tuntas'; }
   rows.push({ label: goalLabel, value: goalBonus });
-  const landBonus = grade === 'mulus' ? 400 : grade === 'keras' ? 150 : 0;
-  rows.push({ label: 'Landing ' + grade, value: landBonus });
+  // Approach A=400/B=250/C=100; rute-07 = A, total mulus tetap 2752.
+  const approach = p.landing ? approachGrade(p.landing) : null;
+  if (grade === 'crash' || !approach) {
+    rows.push({ label: 'Landing crash', value: 0 });
+  } else {
+    rows.push({ label: 'APPROACH ' + approach.grade + ' · XW ' + Math.round(approach.crosswindKt) + ' kt', value: approach.value });
+  }
   const fuelBonus = Math.round(clamp(p.fuel, 0, 100) * 2);
   rows.push({ label: 'Fuel sisa ' + Math.round(p.fuel) + '% × 2', value: fuelBonus });
   const timeBonus = Math.max(0, Math.round((route.timeLimit - r.timeUsed) / 2));
@@ -268,9 +266,7 @@ export function buildVerdict(r) {
   const dmgPenalty = -Math.round(p.damage) * 5;
   rows.push({ label: 'Penalti kerusakan ' + Math.round(p.damage) + '%', value: dmgPenalty });
   const total = rows.reduce((s, x) => s + x.value, 0);
-  // Crash = tanpa medali, berapa pun totalnya: medali hanya untuk
-  // pesawat yang benar-benar mendarat (mulus/keras). Bintang khusus
-  // seperti Ring Sempurna tetap boleh tampil karena ring memang tuntas.
+  // Crash tanpa medali; bintang ring tetap tampil.
   const medal = grade === 'crash'
     ? { name: '—', label: 'Tanpa medali — pesawat jatuh' }
     : medalForScore(total);
@@ -288,7 +284,7 @@ export function buildVerdict(r) {
       : 'Touchdown ' + grade + ' di runway ' + r.world.to.name,
     'Waktu rute ' + r.timeUsed + ' dtk dari batas ' + route.timeLimit + ' dtk',
   ];
-  return { rows, total, grade, medal, special, replay, landing: p.landing };
+  return { rows, total, grade, medal, special, replay, landing: p.landing, approach };
 }
 
 // Daily Route: rute dari seed tanggal, deterministik.

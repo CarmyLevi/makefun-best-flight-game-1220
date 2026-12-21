@@ -1,11 +1,10 @@
-// HUD & layar LANGIT FAJAR: 5 kotak instrumen besar, countdown misi,
-// banner terrain warning, indikator gust, minimap, scoreboard duel,
-// layar judul/hanggar, Atlas Fajar, dan panel verdict + medali.
+// HUD, judul, Atlas, verdict LANGIT FAJAR.
 import { W, H, plate, drawPlane } from './render.js';
 import { GOALS, CHAPTERS, AIRCRAFT, ROUTES } from './routes.js';
 import { routeCards, aircraftCards, landmarkCards, systemCards } from './atlas.js';
 import { terrainLabel } from './terrain-warning.js';
 import { crosswindKt, gustAt } from './weather.js';
+import { packetsAboard } from './cargo-drop.js';
 
 function box(ctx, x, y, w, label, value, accent) {
   ctx.fillStyle = 'rgba(8,14,30,0.88)';
@@ -55,15 +54,20 @@ export function drawHud(ctx, state) {
   const xw = world.wind ? crosswindKt(world.wind, t, plane.heading) : 0;
   const gust = world.wind ? gustAt(world.wind, t) / 0.514 : 0;
   plate(ctx, 24, sy + 26, 'ANGIN XW ' + Math.abs(Math.round(xw)) + ' kt · GUST +' + Math.max(0, Math.round(gust)) + ' kt', '#dff2ff', 'rgba(8,30,50,0.88)', 21);
-  // Approach readout saat final: alignment + lateral + sink untuk grading.
+  if (plane.thermalLift > 0.3) plate(ctx, 24, sy + 74, 'TERMAL +' + plane.thermalLift.toFixed(1) + ' m/s', '#06222b', '#8cf0ff', 22);
+  // Chip kargo + approach kiri-bawah (state asli).
+  let cy = H - 158;
+  const packets = state.cargoPackets ?? packetsAboard(plane);
   if (state.approachInfo) {
     const ai = state.approachInfo;
-    plate(ctx, 24, sy + 74, 'APPROACH · ALIGN ' + Math.round(ai.alignErr) + '° · LAT ' + Math.round(ai.latErr) + ' m · SINK ' + ai.sink.toFixed(1), '#ffe9b0', 'rgba(30,24,6,0.9)', 21);
+    const glideTxt = ai.glideOk ? 'OK' : (ai.sink > 4.6 ? 'CURAM' : 'DANGKAL');
+    plate(ctx, 24, cy, 'APPROACH GLIDE ' + glideTxt + ' · XW ' + Math.round(ai.crosswindKt) + ' kt', '#06222b', '#8cf0ff', 21);
+    cy -= 48;
   }
-  if (plane.thermalLift > 0.3) plate(ctx, 24, sy + 74, 'TERMAL +' + plane.thermalLift.toFixed(1) + ' m/s', '#06222b', '#8cf0ff', 22);
-  // Scoreboard duel kanan: wording "RING TUNTAS" = ring yang sudah
-  // dilewati, agar tidak terbaca bertentangan dengan banner ring
-  // berjalan (mis. RING 4/7) di strip bawah.
+  if (packets > 0 || (state.cargos && state.cargos.length)) {
+    plate(ctx, 24, cy, 'KARGO ' + packets + ' PAKET · SPACE LEPAS', '#ffe9b0', 'rgba(43,21,3,0.92)', 21);
+  }
+  // Duel: "RING TUNTAS" = ring terlewati.
   if (world.rival && state.rivalPos) {
     ctx.fillStyle = 'rgba(40,8,28,0.88)';
     ctx.beginPath(); ctx.roundRect(978, 122, 278, 104, 10); ctx.fill();
@@ -76,9 +80,7 @@ export function drawHud(ctx, state) {
     ctx.fillText('RIVAL · RING TUNTAS ' + state.rivalPos.ring + '/' + world.rings.length, 994, 212);
   }
   drawMinimap(ctx, state);
-  // Banner misi bawah: plate inset penuh 28px dari tepi frame, kedua
-  // baris teks di dalam plate dengan padding atas/bawah yang cukup —
-  // baris kedua tidak lagi terpotong tepi bawah frame.
+  // Banner misi bawah 2 baris utuh.
   const stripY = H - 108, stripH = 84;
   ctx.fillStyle = 'rgba(8,14,30,0.92)';
   ctx.beginPath(); ctx.roundRect(28, stripY, W - 56, stripH, 12); ctx.fill();
@@ -103,50 +105,67 @@ function drawMinimap(ctx, state) {
   ctx.strokeStyle = 'rgba(160,200,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'left';
   ctx.fillText('PETA RUTE', mx + 10, my + 22);
-  const span = 42000;
-  const sx = (x) => mx + 10 + (x / span) * (mw - 20);
-  const sy = (y) => my + mh - 12 - ((y + 10000) / 22000) * (mh - 40);
-  // Garis rute: pulau asal -> titik ring berurutan -> pulau tujuan,
-  // segmen tuntas hijau, segmen tersisa emas putus-putus.
+  // Minimap fit-bounds rute.
+  const fitPts = [{ x: world.from.x, y: world.from.y }, ...world.rings, { x: world.to.x, y: world.to.y }, { x: plane.x, y: plane.y }];
+  let minX = Math.min(...fitPts.map((p) => p.x)), maxX = Math.max(...fitPts.map((p) => p.x));
+  let minY = Math.min(...fitPts.map((p) => p.y)), maxY = Math.max(...fitPts.map((p) => p.y));
+  const padX = (maxX - minX) * 0.16 + 600, padY = (maxY - minY) * 0.16 + 600;
+  minX -= padX; maxX += padX; minY -= padY; maxY += padY;
+  const sx = (x) => mx + 12 + ((x - minX) / (maxX - minX)) * (mw - 24);
+  const sy = (y) => my + mh - 14 - ((y - minY) / (maxY - minY)) * (mh - 46);
+  // Garis rute asal→ring→tujuan.
   const routePts = [{ x: world.from.x, y: world.from.y }, ...world.rings, { x: world.to.x, y: world.to.y }];
-  ctx.lineWidth = 3; ctx.lineCap = 'round';
+  // Garis rute tebal berhalo gelap: terbaca di downscale 768x480.
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(4,10,20,0.85)'; ctx.lineWidth = 8;
+  ctx.beginPath();
+  routePts.forEach((pt, i) => { if (i === 0) ctx.moveTo(sx(pt.x), sy(pt.y)); else ctx.lineTo(sx(pt.x), sy(pt.y)); });
+  ctx.stroke();
+  ctx.lineWidth = 5;
   ctx.strokeStyle = '#7dff9a';
   ctx.beginPath();
   routePts.slice(0, ringIdx + 1).forEach((pt, i) => { if (i === 0) ctx.moveTo(sx(pt.x), sy(pt.y)); else ctx.lineTo(sx(pt.x), sy(pt.y)); });
   ctx.lineTo(sx(plane.x), sy(plane.y)); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,207,63,0.9)'; ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = '#ffcf3f'; ctx.setLineDash([7, 5]);
   ctx.beginPath(); ctx.moveTo(sx(plane.x), sy(plane.y));
   routePts.slice(ringIdx + 1).forEach((pt) => ctx.lineTo(sx(pt.x), sy(pt.y)));
   ctx.stroke(); ctx.setLineDash([]);
-  for (const isl of state.islands) {
-    ctx.fillStyle = isl.id === world.to.id ? '#ffd23f' : isl.id === world.from.id ? '#8fd0ff' : '#5da05e';
-    ctx.beginPath(); ctx.arc(sx(isl.x), sy(isl.y), isl.id === world.to.id ? 6 : 4, 0, 7); ctx.fill();
+  // Marker zona drop di minimap.
+  if (world.dropZone) {
+    const zx = sx(world.dropZone.x), zy = sy(world.dropZone.y);
+    ctx.strokeStyle = '#ff8c3b'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(zx, zy, 7, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(zx - 5, zy - 5); ctx.lineTo(zx + 5, zy + 5); ctx.moveTo(zx + 5, zy - 5); ctx.lineTo(zx - 5, zy + 5); ctx.stroke();
   }
-  // Label pulau asal + tujuan (+ satu pulau terdekat dari pesawat) agar
-  // minimap terbaca sebagai peta rute, bukan titik-titik tanpa nama.
-  ctx.font = 'bold 13px sans-serif';
+  for (const isl of state.islands) {
+    const ix = sx(isl.x), iy = sy(isl.y);
+    if (ix < mx + 4 || ix > mx + mw - 4 || iy < my + 28 || iy > my + mh - 4) continue;
+    ctx.fillStyle = isl.id === world.to.id ? '#ffd23f' : isl.id === world.from.id ? '#8fd0ff' : '#5da05e';
+    ctx.beginPath(); ctx.arc(ix, iy, isl.id === world.to.id ? 6 : 4, 0, 7); ctx.fill();
+  }
+  // Label pulau minimap.
+  ctx.font = 'bold 16px sans-serif';
   const labelIsl = (isl, color) => {
-    const lx = Math.min(sx(isl.x) + 8, mx + mw - 52), ly = Math.max(my + 34, Math.min(sy(isl.y) + 4, my + mh - 6));
-    ctx.fillStyle = 'rgba(8,20,36,0.75)';
     const name = isl.name.replace('Pulau ', '');
-    ctx.fillRect(lx - 2, ly - 11, ctx.measureText(name).width + 5, 15);
+    const tw = ctx.measureText(name).width + 8;
+    const lx = Math.max(mx + 4, Math.min(sx(isl.x) + 9, mx + mw - tw - 2)), ly = Math.max(my + 38, Math.min(sy(isl.y) + 5, my + mh - 6));
+    ctx.fillStyle = 'rgba(8,20,36,0.88)';
+    ctx.fillRect(lx - 3, ly - 14, tw, 19);
     ctx.fillStyle = color; ctx.fillText(name, lx, ly);
   };
   labelIsl(world.to, '#ffe28a');
   labelIsl(world.from, '#bfe8ff');
   world.rings.forEach((r, i) => {
-    ctx.fillStyle = i < ringIdx ? '#7dff9a' : i === ringIdx ? '#ffcf3f' : 'rgba(255,207,63,0.4)';
-    ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), i === ringIdx ? 5 : 3.5, 0, 7); ctx.fill();
-    if (i === ringIdx) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), 8, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = i < ringIdx ? '#7dff9a' : i === ringIdx ? '#ffcf3f' : 'rgba(255,207,63,0.45)';
+    ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), i === ringIdx ? 7 : 4.5, 0, 7); ctx.fill();
+    if (i === ringIdx) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(sx(r.x), sy(r.y), 11, 0, 7); ctx.stroke(); }
   });
-  if (state.rivalPos) { ctx.fillStyle = '#ff7ab0'; ctx.beginPath(); ctx.arc(sx(state.rivalPos.x), sy(state.rivalPos.y), 4, 0, 7); ctx.fill(); }
-  // Penanda pesawat: segitiga putih berlingkar, jelas di atas garis rute.
-  // Sumbu y peta terbalik (sy menurun dengan y dunia), jadi sudut layar
-  // = -heading agar hidung penanda menunjuk searah rute ke tujuan.
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(sx(plane.x), sy(plane.y), 9, 0, 7); ctx.stroke();
+  if (state.rivalPos) { ctx.fillStyle = '#ff7ab0'; ctx.beginPath(); ctx.arc(sx(state.rivalPos.x), sy(state.rivalPos.y), 5.5, 0, 7); ctx.fill(); }
+  // Penanda pesawat; sudut layar = -heading (sumbu y terbalik).
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(sx(plane.x), sy(plane.y), 12, 0, 7); ctx.stroke();
   ctx.save(); ctx.translate(sx(plane.x), sy(plane.y)); ctx.rotate(-plane.heading);
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-8, -7); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 // ---------- Layar judul + hanggar ----------
@@ -195,9 +214,7 @@ export function drawTitle(ctx, state) {
     ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 14px sans-serif';
     ctx.fillText(a.cruiseKt + 'kt·' + a.cargo + 'kg', x + 172, y);
   });
-  // Pesawat title di bawah panel peta (panel berakhir y=552), hidung
-  // menghadap kanan-atas (rotasi 0.85) dan ukuran 128 agar ujung sayap
-  // banking tetap di dalam frame: kesepuluh label pulau terbaca utuh.
+  // Pesawat title di bawah panel peta.
   drawPlane(ctx, 292, 664, 128, 0.85, { body: '#ff9a3c', wing: '#e56b1f', nose: '#fff3c4' }, null);
   ctx.fillStyle = 'rgba(8,14,30,0.9)'; ctx.beginPath(); ctx.roundRect(560, 580, 650, 150, 12); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px sans-serif'; ctx.textAlign = 'left';
@@ -230,33 +247,34 @@ export function drawAtlas(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#2c3a5e'); g.addColorStop(1, '#7a4460');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 46px sans-serif';
-  ctx.fillText('ATLAS FAJAR', W / 2, 52);
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
-  ctx.fillText('12 goal penuh + 12 varian parameter · 12 pesawat · 10 landmark · 4 kartu sistem', W / 2, 82);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 44px sans-serif';
+  ctx.fillText('ATLAS FAJAR', W / 2, 48);
+  // Header besar (info mode/pesawat dari title pindah ke sini di v3).
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 27px sans-serif';
+  ctx.fillText('12 pesawat · 24 rute · 10 pulau', W / 2, 80);
+  ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#bfe8ff';
+  ctx.fillText('Mode: Campaign · Daily Route · Endless Sky — Space: lepas kargo · C: kamera cockpit · 12 goal penuh + 12 varian', W / 2, 106);
   const systems = systemCards();
-  systems.forEach((c, i) => card(ctx, 24 + i * 312, 94, 300, c, '#8cf0ff', 80));
+  systems.forEach((c, i) => card(ctx, 24 + i * 312, 116, 300, c, '#8cf0ff', 86));
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('RUTE (24)', 24, 192);
+  ctx.fillText('RUTE (24)', 24, 212);
   routeCards().forEach((c, i) => {
     const col = i % 4, row = Math.floor(i / 4);
-    card(ctx, 24 + col * 312, 200 + row * 58, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 54);
+    card(ctx, 24 + col * 312, 220 + row * 56, 300, { title: c.title, line1: c.line1, line2: c.line2 }, c.line2.includes('varian') ? 'rgba(160,200,255,0.5)' : '#ffcf3f', 52);
   });
-  // 12 slip pesawat kompak (nama + cruise/stall/kargo): heading
-  // "PESAWAT (12)" kini benar-benar menampilkan dua belas pesawat.
+  // 12 slip pesawat.
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('PESAWAT (12)', 24, 562);
+  ctx.fillText('PESAWAT (12)', 24, 578);
   aircraftCards().forEach((c, i) => {
     const col = i % 4, row = Math.floor(i / 4);
-    slip(ctx, 24 + col * 312, 570 + row * 38, 300, c.title, c.line1.replace('Cruise ', '').replace(' · max ', '/') + ' · ' + c.line2.replace('Stall ', 'stall '), 'rgba(160,200,255,0.6)');
+    slip(ctx, 24 + col * 312, 586 + row * 36, 300, c.title, c.line1.replace('Cruise ', '').replace(' · max ', '/') + ' · ' + c.line2.replace('Stall ', 'stall '), 'rgba(160,200,255,0.6)');
   });
-  // 10 chip landmark bernama (nama landmark + pulau), mengisi ruang
-  // bawah frame yang sebelumnya kosong.
+  // 10 chip landmark.
   ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('LANDMARK (10)', 24, 702);
+  ctx.fillText('LANDMARK (10)', 24, 706);
   landmarkCards().forEach((c, i) => {
     const col = i % 5, row = Math.floor(i / 5);
-    slip(ctx, 24 + col * 250, 710 + row * 38, 238, c.title, c.line1.replace('Pulau ', '') + ' · ' + c.line2.replace('Bukit ', 'bukit ').replace(' · runway ', ' · rwy '), 'rgba(255,207,63,0.55)');
+    slip(ctx, 24 + col * 250, 714 + row * 36, 238, c.title, c.line1.replace('Pulau ', '') + ' · ' + c.line2.replace('Bukit ', 'bukit ').replace(' · runway ', ' · rwy '), 'rgba(255,207,63,0.55)');
   });
 }
 // ---------- Verdict ----------
@@ -302,8 +320,7 @@ function verdictPanel(ctx, x, y, w, title, verdict, accent) {
     ctx.fillStyle = '#8cf0ff'; ctx.font = 'bold 18px sans-serif';
     ctx.fillText('★ ' + verdict.special.join(' · '), x + 26, yy + 36);
   }
-  // Replay log: 2 baris awal + 3 baris akhir (termasuk touchdown) agar
-  // panel selalu memuat baris pendaratan yang koheren dengan verdict.
+  // Replay log 2 awal + 3 akhir.
   ctx.fillStyle = '#9fd0ff'; ctx.font = 'bold 17px sans-serif';
   ctx.fillText('REPLAY:', x + 26, yy + 62);
   ctx.fillStyle = '#cfe4f7'; ctx.font = 'bold 15px sans-serif';
