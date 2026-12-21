@@ -36,21 +36,31 @@ untuk pendaratan yang selamat — pesawat yang jatuh pulang tanpa medali.
   dasarnya turun jadi +400 karena paket rusak.
 - **Mode**: Campaign 24 rute (3 bab), Daily Route (seed tanggal),
   Endless Sky (leg berurutan, angin naik).
-- **Kamera**: chase-view banking + cockpit gauge dengan lampu
-  STALL/FLAPS/BOOST/GEAR.
+- **Kamera**: chase-view banking besar dari belakang-atas (pesawat
+  menghadap ring, garis panduan putus-putus) + cockpit windshield
+  dengan dial altimeter/airspeed/heading/fuel berjarum, readout
+  digital, lampu STALL/FLAPS/BOOST/GEAR, runway trapesium + PAPI.
+- **Cargo drop**: Space melepas paket parasut 60 kg — fisika parasut
+  (deploy, turun terminal, drift crosswind) menuju zona drop pulau
+  tujuan; bullseye +300, zona +180, dekat +60. Melepas paket
+  mengurangi cargoKg sehingga stall speed turun.
+- **Approach grade**: deviasi glidepath (sink + lateral + alignment)
+  + crosswind menghasilkan grade A/B/C di verdict ("APPROACH A · XW
+  n kt"), masuk breakdown skor secara jujur (A +400, B +250, C +100).
 
 ## Kontrol
 
 - Enter: terbang · W/S: throttle · panah/mouse: steer
-- Shift: boost · F: flaps · C: kamera · P: pause · A: Atlas
+- Space: lepas kargo parasut · Shift: boost · F: flaps
+- C: kamera chase/cockpit · P: pause · A: Atlas
 - 1/2/3: mode · Tab: ganti pesawat · R: rute berikutnya · G: autopilot bantu
 
 ## Screenshot
 
 | File | Isi |
 |---|---|
-| `screenshots/1-cover.jpg` | Chase-view banking menembus ring emas, TERRAIN WARNING aktif, countdown, runway + rival di frame |
-| `screenshots/2-title.jpg` | Judul, mode Campaign/Daily/Endless, peta kepulauan, hanggar 12 pesawat |
+| `screenshots/1-cover.jpg` | Chase-view perspektif: pesawat besar belakang-atas, ring torus + garis panduan, kargo parasut ke zona drop, runway trapesium + PAPI, TERRAIN WARNING, countdown |
+| `screenshots/2-cockpit.jpg` | Cockpit windshield: dial lit + digital, runway trapesium + PAPI lurus di depan, ring terlihat, HUD alt/speed/heading |
 | `screenshots/3-atlas.jpg` | Atlas Fajar: kartu sistem termal/terrain/medali/duel, 24 rute, pesawat, landmark |
 | `screenshots/4-verdict.jpg` | Verdict mulus vs crash berdampingan, medali, breakdown menjumlah, replay log |
 
